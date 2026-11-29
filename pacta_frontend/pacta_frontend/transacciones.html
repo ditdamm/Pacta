@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block titulo %}Transacciones | {% endblock %}
+{% block encabezado %}Transacciones{% endblock %}
+{% block subtitulo %}Historial completo de aportes y movimientos financieros{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/transacciones.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div class="panel-tabla">
+    <div class="tabla-header">
+        <div>
+            <h3>Movimientos recientes</h3>
+            <p class="texto-secundario">Se muestran {{ transacciones | length }} operaciones registradas</p>
+        </div>
+    </div>
+
+    <div class="tabla-responsive">
+        <table class="tabla-pacta">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Meta asociada</th>
+                    <th>Concepto</th>
+                    <th>Tipo</th>
+                    <th>Fecha</th>
+                    <th>Monto</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in transacciones %}
+                <tr>
+                    <td class="col-id">{{ tx.id }}</td>
+                    <td><strong>{{ tx.meta }}</strong></td>
+                    <td class="texto-secundario">{{ tx.concepto }}</td>
+                    <td>
+                        <span class="badge-tx {{ 'tx-ingreso' if tx.tipo == 'Ingreso' else 'tx-egreso' }}">
+                            {{ tx.tipo }}
+                        </span>
+                    </td>
+                    <td class="texto-secundario">{{ tx.fecha }}</td>
+                    <td class="col-monto">
+                        {{ '+' if tx.tipo == 'Ingreso' else '-' }}${{ "{:,.2f}".format(tx.monto) }} <small>{{ tx.moneda }}</small>
+                    </td>
+                    <td>
+                        <span class="estado-tx">{{ tx.estado }}</span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block titulo %}Mis Metas | {% endblock %}
+{% block encabezado %}Mis Metas{% endblock %}
+{% block subtitulo %}Seguimiento de tus objetivos financieros personales y compartidos{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metas.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<!-- Contadores superiores -->
+<div class="resumen-metas-top">
+    <div class="tarjeta-contador">
+        <span>Metas activas</span>
+        <strong class="texto-morado">{{ metas_activas }}</strong>
+        <small>Actualmente en curso</small>
+    </div>
+    <div class="tarjeta-contador">
+        <span>Total de metas</span>
+        <strong>{{ total_metas }}</strong>
+        <small>Personales y compartidas</small>
+    </div>
+</div>
+
+<!-- Cuadrícula de metas -->
+<div class="grid-metas">
+    {% for meta in metas %}
+    {% set porcentaje = ((meta.actual / meta.objetivo) * 100) | round | int %}
+    {% if porcentaje > 100 %}{% set porcentaje = 100 %}{% endif %}
+
+    <article class="tarjeta-meta">
+        <div class="meta-header">
+            <span class="badge-tipo {{ 'tipo-compartida' if meta.tipo == 'Compartida' else 'tipo-personal' }}">
+                {{ meta.tipo }}
+            </span>
+
+            {% set clase_estado = 'estado-progreso' %}
+            {% if meta.estado == 'Completada' %}{% set clase_estado = 'estado-completada' %}
+            {% elif meta.estado == 'Excedida de plazo' %}{% set clase_estado = 'estado-excedida' %}
+            {% elif meta.estado == 'Cancelada' %}{% set clase_estado = 'estado-cancelada' %}
+            {% endif %}
+
+            <span class="badge-estado {{ clase_estado }}">{{ meta.estado }}</span>
+        </div>
+
+        <h3>{{ meta.titulo }}</h3>
+
+        <!-- Indicador de progreso -->
+        <div class="progreso-bloque">
+            <div class="progreso-info">
+                <span>{{ meta.moneda }}{{ meta.actual }} / {{ meta.moneda }}{{ meta.objetivo }}</span>
+                <strong>{{ porcentaje }}%</strong>
+            </div>
+            <div class="barra-fondo">
+                <div class="barra-relleno" style="width: {{ porcentaje }}%;"></div>
+            </div>
+        </div>
+
+        <!-- Fechas -->
+        <div class="meta-fechas">
+            <div>
+                <small>Creación</small>
+                <span>{{ meta.fecha_creacion }}</span>
+            </div>
+            <div class="fecha-derecha">
+                <small>Finalización</small>
+                <span>{{ meta.fecha_fin }}</span>
+            </div>
+        </div>
+
+        <!-- Acciones de la tarjeta -->
+        <div class="meta-acciones">
+            <a href="{{ url_for('detalle_meta_cliente', meta_id=meta.id) }}" class="btn-detalle">
+                Ver detalles
+            </a>
+
+            {% if meta.estado == 'En progreso' %}
+                <a href="{{ url_for('detalle_meta_cliente', meta_id=meta.id) }}#depositar" class="btn-depositar">
+                    + Depositar
+                </a>
+            {% elif meta.estado == 'Excedida de plazo' %}
+                <a href="{{ url_for('detalle_meta_cliente', meta_id=meta.id) }}#transferir" class="btn-transferir">
+                    ⇄ Transferir
+                </a>
+            {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% endblock %}

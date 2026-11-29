@@ -1,0 +1,69 @@
+.barra-acciones-vista {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.texto-secundario {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.grid-fondos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 20px;
+}
+
+.tarjeta-fondo {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: border-color 0.25s ease, transform 0.2s ease;
+}
+
+.tarjeta-fondo:hover {
+    border-color: var(--purple);
+    transform: translateY(-2px);
+}
+
+.fondo-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.etiqueta-tipo-fondo {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.moneda-tag {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--purple-light);
+    background: rgba(139, 92, 246, 0.14);
+    padding: 4px 10px;
+    border-radius: 20px;
+}
+
+.tarjeta-fondo h3 {
+    font-size: 1.1rem;
+    color: var(--text-primary);
+}
+
+.saldo-monto small {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+.saldo-monto strong {
+    font-size: 1.75rem;
+    color: var(--text-primary);
+}

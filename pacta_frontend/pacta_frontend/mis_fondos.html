@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Mis Fondos | {% endblock %}
+{% block encabezado %}Mis Fondos{% endblock %}
+{% block subtitulo %}Saldos disponibles y cuentas vinculadas a tu ecosistema{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fondos.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div class="barra-acciones-vista">
+    <p class="texto-secundario">Tienes <strong>{{ fondos|length }}</strong> fuentes de fondos activas</p>
+    <button class="btn-morado">+ Agregar fondo</button>
+</div>
+
+<div class="grid-fondos">
+    {% for fondo in fondos %}
+    <article class="tarjeta-fondo">
+        <div class="fondo-top">
+            <span class="etiqueta-tipo-fondo">{{ fondo.tipo }}</span>
+            <span class="moneda-tag">{{ fondo.moneda }}</span>
+        </div>
+
+        <h3>{{ fondo.nombre }}</h3>
+
+        <div class="saldo-monto">
+            <small>Saldo disponible</small>
+            <strong>{{ fondo.simbolo }} {{ "{:,.2f}".format(fondo.saldo) }}</strong>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% endblock %}
