@@ -1,91 +1,149 @@
-"""Operaciones de persistencia para extracciones, votos y depósitos."""
-from __future__ import annotations
+"""Acceso a extraccion, cuorum y deposito."""
 
-from app.repositories._supabase import (
-    exigir_texto,
-    fila_unica,
-    get_supabase_client,
-    monto_texto,
-    validar_moneda,
-)
+from datetime import datetime, timezone
+from typing import Optional
 
+from app.repositories.supabase_client import obtener_cliente, primera_fila
 
-_MOTIVOS_EXTRACCION = {
-    "meta completa",
-    "cancelacion",
-    "retiro de un miembro",
-}
-_ESTADOS_VOTO = {"aprobado", "abstencion", "no voto", "negativo"}
+TABLA_EXTRACCION = "extraccion"
+TABLA_CUORUM = "cuorum"
+TABLA_DEPOSITO = "deposito"
 
 
-def crear_extraccion(datos_extraccion: dict, ids_miembros: list) -> dict:
-    if not isinstance(datos_extraccion, dict):
-        raise TypeError("datos_extraccion debe ser un diccionario.")
-    if not isinstance(ids_miembros, list) or not ids_miembros:
-        raise ValueError("ids_miembros debe contener al menos un integrante activo.")
-    member_ids = [exigir_texto(user_id, "id_usuario") for user_id in ids_miembros]
-    if len(set(member_ids)) != len(member_ids):
-        raise ValueError("ids_miembros no puede contener integrantes duplicados.")
-
-    payload = dict(datos_extraccion)
-    payload["id_meta"] = exigir_texto(payload.get("id_meta"), "id_meta")
-    payload["motivo"] = exigir_texto(payload.get("motivo"), "motivo")
-    if payload["motivo"] not in _MOTIVOS_EXTRACCION:
-        raise ValueError("motivo de extracción no permitido.")
-    payload["estado"] = exigir_texto(payload.get("estado"), "estado")
-    payload["total"] = monto_texto(payload.get("total"), "total")
-
-    response = get_supabase_client().rpc(
-        "pacta_crear_extraccion",
-        {
-            "p_datos_extraccion": payload,
-            "p_ids_miembros": member_ids,
-        },
-    ).execute()
-    return fila_unica(response, "crear la extracción y sus votos iniciales")
-
-
-def registrar_voto_cuorum(
-    id_extraccion: str,
-    id_usuario: str,
-    estado: str,
-    no_repudio: str,
+def crear_extraccion(
+    id_meta: str,
+    id_solicitante: str,
+    motivo: str,
+    cuorum_necesario: int,
+    total: int = 0,
+    total_usdc: int = 0,
+    comision_lamports: int = 0,
+    comision_usdc: int = 0,
+    descripcion: Optional[str] = None,
 ) -> dict:
-    extraction_id = exigir_texto(id_extraccion, "id_extraccion")
-    user_id = exigir_texto(id_usuario, "id_usuario")
-    vote_state = exigir_texto(estado, "estado")
-    if vote_state not in _ESTADOS_VOTO:
-        raise ValueError("estado de voto no permitido.")
-    if vote_state == "aprobado":
-        proof = exigir_texto(no_repudio, "no_repudio")
-    else:
-        if no_repudio is not None and not isinstance(no_repudio, str):
-            raise TypeError("no_repudio debe ser texto o None.")
-        proof = no_repudio.strip() if no_repudio is not None else ""
-
-    response = get_supabase_client().rpc(
-        "pacta_registrar_voto_cuorum",
-        {
-            "p_id_extraccion": extraction_id,
-            "p_id_usuario": user_id,
-            "p_estado": vote_state,
-            "p_no_repudio": proof or None,
-        },
-    ).execute()
-    return fila_unica(response, "registrar el voto")
+    fila = {
+        "id_meta": id_meta,
+        "id_solicitante": id_solicitante,
+        "motivo": motivo,
+        "descripcion": descripcion,
+        "cuorum_necesario": cuorum_necesario,
+        "total": total,
+        "total_usdc": total_usdc,
+        "comision_lamports": comision_lamports,
+        "comision_usdc": comision_usdc,
+    }
+    return primera_fila(obtener_cliente().table(TABLA_EXTRACCION).insert(fila).execute())
 
 
-def crear_deposito(datos_deposito: dict) -> dict:
-    if not isinstance(datos_deposito, dict):
-        raise TypeError("datos_deposito debe ser un diccionario.")
-    payload = dict(datos_deposito)
-    for field in ("id_extraccion", "id_usuario", "cuenta_destino", "estado"):
-        payload[field] = exigir_texto(payload.get(field), field)
-    payload["monto"] = monto_texto(payload.get("monto"))
-    payload["moneda"] = validar_moneda(payload.get("moneda"))
+def obtener_extraccion(id_extraccion: str) -> Optional[dict]:
+    respuesta = (
+        obtener_cliente().table(TABLA_EXTRACCION).select("*").eq("id_extraccion", id_extraccion).limit(1).execute()
+    )
+    return primera_fila(respuesta)
 
-    response = get_supabase_client().rpc(
-        "pacta_crear_deposito",
-        {"p_datos_deposito": payload},
-    ).execute()
-    return fila_unica(response, "crear el depósito")
+
+def listar_extracciones_meta(id_meta: str) -> list[dict]:
+    return (
+        obtener_cliente().table(TABLA_EXTRACCION).select("*").eq("id_meta", id_meta).order("creada_en").execute().data
+    )
+
+
+def listar_extracciones_por_estado(estado: str) -> list[dict]:
+    return obtener_cliente().table(TABLA_EXTRACCION).select("*").eq("estado", estado).order("creada_en").execute().data
+
+
+def actualizar_estado_extraccion(
+    id_extraccion: str, estado: str, hash_transaccion: Optional[str] = None
+) -> Optional[dict]:
+    cambios = {"estado": estado}
+    if hash_transaccion is not None:
+        cambios["hash_transaccion"] = hash_transaccion
+    respuesta = obtener_cliente().table(TABLA_EXTRACCION).update(cambios).eq("id_extraccion", id_extraccion).execute()
+    return primera_fila(respuesta)
+
+
+def registrar_voto(id_extraccion: str, id_usuario: str, voto: str, mensaje: str, firma: str) -> dict:
+    """Guarda el voto (firma en cuorum.no_repudio, mensaje en cuorum.mensaje_firmado) y recalcula
+    el cuórum en una transacción. La firma debe verificarse antes con SolanaAdapter.verificar_firma.
+    Devuelve la extracción actualizada.
+    """
+    parametros = {
+        "p_id_extraccion": id_extraccion,
+        "p_id_usuario": id_usuario,
+        "p_estado": voto,
+        "p_mensaje": mensaje,
+        "p_firma": firma,
+    }
+    return primera_fila(obtener_cliente().rpc("registrar_voto", parametros).execute())
+
+
+def actualizar_cuorum_necesario(id_extraccion: str, cuorum_necesario: int) -> Optional[dict]:
+    """Recalcula el cuórum requerido, p. ej. cuando un miembro sale del grupo (Art. 1.4)."""
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_EXTRACCION)
+        .update({"cuorum_necesario": cuorum_necesario})
+        .eq("id_extraccion", id_extraccion)
+        .execute()
+    )
+    return primera_fila(respuesta)
+
+
+def listar_votos(id_extraccion: str) -> list[dict]:
+    return (
+        obtener_cliente()
+        .table(TABLA_CUORUM)
+        .select("*")
+        .eq("id_extraccion", id_extraccion)
+        .order("hora_fecha")
+        .execute()
+        .data
+    )
+
+
+def crear_deposito(id_extraccion: str, id_usuario: str, cuenta_destino: str, activo: str, monto: int) -> dict:
+    fila = {
+        "id_extraccion": id_extraccion,
+        "id_usuario": id_usuario,
+        "cuenta_destino": cuenta_destino,
+        "activo": activo,
+        "monto": monto,
+    }
+    return primera_fila(obtener_cliente().table(TABLA_DEPOSITO).insert(fila).execute())
+
+
+def listar_depositos(id_extraccion: str, estado: Optional[str] = None) -> list[dict]:
+    consulta = obtener_cliente().table(TABLA_DEPOSITO).select("*").eq("id_extraccion", id_extraccion)
+    if estado is not None:
+        consulta = consulta.eq("estado", estado)
+    return consulta.execute().data
+
+
+def marcar_deposito_procesando(id_deposito: str) -> Optional[dict]:
+    """Toma el depósito solo si sigue 'pendiente'; devuelve None si otro proceso ya lo tomó."""
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_DEPOSITO)
+        .update({"estado": "procesando"})
+        .eq("id_deposito", id_deposito)
+        .eq("estado", "pendiente")
+        .execute()
+    )
+    return primera_fila(respuesta)
+
+
+def marcar_deposito_completado(id_deposito: str, hash_transaccion: str) -> Optional[dict]:
+    cambios = {
+        "estado": "completado",
+        "hash_transaccion": hash_transaccion,
+        "detalle_error": None,
+        "hora_fecha_deposito": datetime.now(timezone.utc).isoformat(),
+    }
+    respuesta = obtener_cliente().table(TABLA_DEPOSITO).update(cambios).eq("id_deposito", id_deposito).execute()
+    return primera_fila(respuesta)
+
+
+def marcar_deposito_error(id_deposito: str, detalle: str) -> Optional[dict]:
+    cambios = {"estado": "error", "detalle_error": detalle}
+    respuesta = obtener_cliente().table(TABLA_DEPOSITO).update(cambios).eq("id_deposito", id_deposito).execute()
+    return primera_fila(respuesta)

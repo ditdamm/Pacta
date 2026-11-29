@@ -1,136 +1,150 @@
-"""Operaciones de persistencia para metas y sus integrantes."""
-from __future__ import annotations
+"""Acceso a meta, meta_usuario y auditoria_escudo.
 
-from app.repositories._supabase import (
-    exigir_texto,
-    fecha_utc_iso,
-    fila_unica,
-    filas,
-    get_supabase_client,
-    monto_texto,
-    validar_moneda,
-)
+Montos: SOL en lamports (monto, abonado, saldo_lamports), USDC en micro-USDC (saldo_usdc).
+"""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from app.repositories.supabase_client import obtener_cliente, primera_fila
+
+TABLA_META = "meta"
+TABLA_MIEMBROS = "meta_usuario"
+TABLA_AUDITORIA = "auditoria_escudo"
 
 
-_ESTADOS_MIEMBRO = {"activo", "salio", "expulsado"}
+def crear_meta(
+    id_creador: str,
+    nombre_meta: str,
+    tipo: str,
+    monto: int,
+    fecha_fin: datetime,
+    descripcion: Optional[str] = None,
+    fecha_inicio: Optional[datetime] = None,
+) -> dict:
+    """Crea la meta. Un trigger agrega al creador como primer miembro activo."""
+    fila = {
+        "id_creador": id_creador,
+        "nombre_meta": nombre_meta,
+        "descripcion": descripcion,
+        "tipo": tipo,
+        "monto": monto,
+        "fecha_fin": fecha_fin.isoformat(),
+    }
+    if fecha_inicio is not None:
+        fila["fecha_inicio"] = fecha_inicio.isoformat()
+    return primera_fila(obtener_cliente().table(TABLA_META).insert(fila).execute())
 
 
-def crear_meta(datos_meta: dict, id_creador: str) -> dict:
-    if not isinstance(datos_meta, dict):
-        raise TypeError("datos_meta debe ser un diccionario.")
-    creator_id = exigir_texto(id_creador, "id_creador")
-    payload = dict(datos_meta)
-    for field in ("nombre_meta", "tipo", "fecha_inicio", "fecha_fin"):
-        payload[field] = exigir_texto(payload.get(field), field)
-    if payload["tipo"] not in {"personal", "grupal"}:
-        raise ValueError("tipo debe ser 'personal' o 'grupal'.")
-    payload["monto"] = monto_texto(payload.get("monto"))
-    payload["moneda"] = validar_moneda(payload.get("moneda"))
+def obtener_meta(id_meta: str) -> Optional[dict]:
+    return primera_fila(obtener_cliente().table(TABLA_META).select("*").eq("id_meta", id_meta).limit(1).execute())
 
-    response = get_supabase_client().rpc(
-        "pacta_crear_meta",
-        {"p_datos_meta": payload, "p_id_creador": creator_id},
-    ).execute()
-    return fila_unica(response, "crear la meta y agregar a su creador")
+
+def listar_metas_de_usuario(id_usuario: str) -> list[dict]:
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_MIEMBROS)
+        .select("estado, hora_fecha_ingreso, meta(*)")
+        .eq("id_usuario", id_usuario)
+        .execute()
+    )
+    return respuesta.data
+
+
+def listar_metas_activas() -> list[dict]:
+    return obtener_cliente().table(TABLA_META).select("*").eq("estado", "activo").execute().data
+
+
+def actualizar_estado_meta(id_meta: str, estado: str) -> Optional[dict]:
+    return _actualizar_meta(id_meta, {"estado": estado})
+
+
+def actualizar_saldo_meta(
+    id_meta: str,
+    saldo_lamports: Optional[int] = None,
+    saldo_usdc: Optional[int] = None,
+) -> Optional[dict]:
+    """Ajuste directo de saldos (p. ej. tras un depósito). Los aportes usan pago_repo.acreditar_pago."""
+    cambios = {}
+    if saldo_lamports is not None:
+        cambios["saldo_lamports"] = saldo_lamports
+    if saldo_usdc is not None:
+        cambios["saldo_usdc"] = saldo_usdc
+    if not cambios:
+        return obtener_meta(id_meta)
+    return _actualizar_meta(id_meta, cambios)
 
 
 def agregar_miembro(id_meta: str, id_usuario: str) -> dict:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    user_id = exigir_texto(id_usuario, "id_usuario")
-    response = (
-        get_supabase_client()
-        .table("meta_usuario")
-        .insert(
-            {
-                "id_meta": meta_id,
-                "id_usuario": user_id,
-                "hora_fecha_ingreso": fecha_utc_iso(),
-                "estado": "activo",
-            }
-        )
-        .select("*")
-        .execute()
-    )
-    return fila_unica(response, "agregar el miembro a la meta")
+    fila = {"id_meta": id_meta, "id_usuario": id_usuario}
+    return primera_fila(obtener_cliente().table(TABLA_MIEMBROS).insert(fila).execute())
 
 
-def obtener_meta(id_meta: str) -> dict | None:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    response = (
-        get_supabase_client()
-        .table("meta")
+def obtener_miembro(id_meta: str, id_usuario: str) -> Optional[dict]:
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_MIEMBROS)
         .select("*")
-        .eq("id_meta", meta_id)
+        .eq("id_meta", id_meta)
+        .eq("id_usuario", id_usuario)
         .limit(1)
         .execute()
     )
-    records = filas(response, "buscar la meta")
-    return records[0] if records else None
+    return primera_fila(respuesta)
 
 
-def listar_metas_usuario(id_usuario: str) -> list:
-    user_id = exigir_texto(id_usuario, "id_usuario")
-    memberships = (
-        get_supabase_client()
-        .table("meta_usuario")
-        .select("id_meta")
-        .eq("id_usuario", user_id)
+def listar_miembros_activos(id_meta: str) -> list[dict]:
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_MIEMBROS)
+        .select("*, usuario(nombre_usuario, wallet)")
+        .eq("id_meta", id_meta)
         .eq("estado", "activo")
         .execute()
     )
-    meta_ids = list(
-        dict.fromkeys(
-            row["id_meta"]
-            for row in filas(memberships, "listar las metas del usuario")
-        )
-    )
-    if not meta_ids:
-        return []
-    response = (
-        get_supabase_client()
-        .table("meta")
-        .select("*")
-        .in_("id_meta", meta_ids)
+    return respuesta.data
+
+
+def actualizar_estado_miembro(id_meta: str, id_usuario: str, estado: str) -> Optional[dict]:
+    cambios = {"estado": estado}
+    if estado in ("salio", "expulsado"):
+        cambios["hora_fecha_salida"] = datetime.now(timezone.utc).isoformat()
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_MIEMBROS)
+        .update(cambios)
+        .eq("id_meta", id_meta)
+        .eq("id_usuario", id_usuario)
         .execute()
     )
-    return filas(response, "obtener las metas del usuario")
+    return primera_fila(respuesta)
 
 
-def obtener_miembros_activos(id_meta: str) -> list:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    response = (
-        get_supabase_client()
-        .table("meta_usuario")
-        .select("*")
-        .eq("id_meta", meta_id)
-        .eq("estado", "activo")
-        .execute()
+def registrar_conversion_escudo(
+    id_meta: str,
+    tipo_evento: str,
+    precio: Decimal,
+    origen_precio: str,
+    monto_salida: int,
+) -> dict:
+    """Convierte todo el saldo de la meta (SOL_A_USDC o USDC_A_SOL) y lo audita, en una transacción."""
+    parametros = {
+        "p_id_meta": id_meta,
+        "p_tipo_evento": tipo_evento,
+        "p_precio": str(precio),
+        "p_origen": origen_precio,
+        "p_monto_salida": monto_salida,
+    }
+    return primera_fila(obtener_cliente().rpc("registrar_conversion_escudo", parametros).execute())
+
+
+def listar_auditoria_escudo(id_meta: str) -> list[dict]:
+    respuesta = (
+        obtener_cliente().table(TABLA_AUDITORIA).select("*").eq("id_meta", id_meta).order("timestamp_evento").execute()
     )
-    return filas(response, "obtener los miembros activos")
+    return respuesta.data
 
 
-def sumar_abonado(id_meta: str, monto: float) -> dict:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    response = get_supabase_client().rpc(
-        "pacta_sumar_abonado",
-        {"p_id_meta": meta_id, "p_monto": monto_texto(monto)},
-    ).execute()
-    return fila_unica(response, "actualizar el monto abonado")
-
-
-def actualizar_estado_miembro(id_meta: str, id_usuario: str, estado: str) -> bool:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    user_id = exigir_texto(id_usuario, "id_usuario")
-    member_state = exigir_texto(estado, "estado")
-    if member_state not in _ESTADOS_MIEMBRO:
-        raise ValueError("estado debe ser 'activo', 'salio' o 'expulsado'.")
-    response = (
-        get_supabase_client()
-        .table("meta_usuario")
-        .update({"estado": member_state})
-        .eq("id_meta", meta_id)
-        .eq("id_usuario", user_id)
-        .select("id_meta,id_usuario")
-        .execute()
-    )
-    return bool(filas(response, "actualizar el estado del miembro"))
+def _actualizar_meta(id_meta: str, cambios: dict) -> Optional[dict]:
+    return primera_fila(obtener_cliente().table(TABLA_META).update(cambios).eq("id_meta", id_meta).execute())

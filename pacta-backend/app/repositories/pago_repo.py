@@ -1,68 +1,75 @@
-"""Operaciones de persistencia para pagos."""
-from __future__ import annotations
+"""Acceso a la tabla pago (aportes hacia la Cuenta Maestra)."""
 
 from decimal import Decimal
+from typing import Optional
 
-from app.repositories._supabase import (
-    exigir_texto,
-    fila_unica,
-    filas,
-    get_supabase_client,
-    monto_texto,
-    validar_moneda,
-)
+from app.repositories.supabase_client import obtener_cliente, primera_fila
+
+TABLA = "pago"
 
 
-_ESTADOS_PAGO = {"completada", "error", "procesando"}
+def guardar_pago(id_meta: str, id_usuario: str, monto: int, hash_transaccion: str) -> dict:
+    """Registra el aporte (monto en lamports) en estado 'procesando'. Un hash duplicado falla al insertar."""
+    fila = {
+        "id_meta": id_meta,
+        "id_usuario": id_usuario,
+        "monto": monto,
+        "hash_transaccion": hash_transaccion,
+    }
+    return primera_fila(obtener_cliente().table(TABLA).insert(fila).execute())
 
 
-def crear_pago(datos_pago: dict) -> dict:
-    if not isinstance(datos_pago, dict):
-        raise TypeError("datos_pago debe ser un diccionario.")
-    payload = dict(datos_pago)
-    for field in ("id_meta", "id_usuario", "hash_transaccion"):
-        payload[field] = exigir_texto(payload.get(field), field)
-    payload["monto"] = monto_texto(payload.get("monto"))
-    payload["moneda"] = validar_moneda(payload.get("moneda"))
-    payload["estado"] = exigir_texto(payload.get("estado", "procesando"), "estado")
-    if payload["estado"] not in _ESTADOS_PAGO:
-        raise ValueError("estado de pago no permitido.")
-
-    response = get_supabase_client().rpc(
-        "pacta_crear_pago",
-        {"p_datos_pago": payload},
-    ).execute()
-    return fila_unica(response, "crear el pago")
+def obtener_pago(id_pago: str) -> Optional[dict]:
+    return primera_fila(obtener_cliente().table(TABLA).select("*").eq("id_pago", id_pago).limit(1).execute())
 
 
-def obtener_por_hash(hash_tx: str) -> dict | None:
-    transaction_hash = exigir_texto(hash_tx, "hash_tx")
-    response = (
-        get_supabase_client()
-        .table("pago")
-        .select("*")
-        .eq("hash_transaccion", transaction_hash)
-        .limit(1)
-        .execute()
+def obtener_pago_por_hash(hash_transaccion: str) -> Optional[dict]:
+    respuesta = obtener_cliente().table(TABLA).select("*").eq("hash_transaccion", hash_transaccion).limit(1).execute()
+    return primera_fila(respuesta)
+
+
+def existe_hash(hash_transaccion: str) -> bool:
+    return obtener_pago_por_hash(hash_transaccion) is not None
+
+
+def acreditar_pago(id_pago: str, monto_verificado: int, precio_sol_aporte: Decimal) -> dict:
+    """Marca el pago como completado con el monto verificado on-chain y suma meta.abonado.
+
+    Devuelve la meta actualizada.
+    """
+    parametros = {
+        "p_id_pago": id_pago,
+        "p_monto": monto_verificado,
+        "p_precio_sol_aporte": str(precio_sol_aporte),
+    }
+    return primera_fila(obtener_cliente().rpc("acreditar_pago", parametros).execute())
+
+
+def marcar_pago_error(id_pago: str, detalle: str) -> Optional[dict]:
+    cambios = {"estado": "error", "detalle_error": detalle}
+    respuesta = (
+        obtener_cliente().table(TABLA).update(cambios).eq("id_pago", id_pago).eq("estado", "procesando").execute()
     )
-    records = filas(response, "buscar el pago por hash")
-    return records[0] if records else None
+    return primera_fila(respuesta)
 
 
-def obtener_total_aportado_usuario(id_meta: str, id_usuario: str) -> float:
-    meta_id = exigir_texto(id_meta, "id_meta")
-    user_id = exigir_texto(id_usuario, "id_usuario")
-    response = (
-        get_supabase_client()
-        .table("pago")
+def listar_pagos_meta(id_meta: str) -> list[dict]:
+    return obtener_cliente().table(TABLA).select("*").eq("id_meta", id_meta).order("hora_fecha").execute().data
+
+
+def total_aportado(id_meta: str, id_usuario: str) -> int:
+    """SUM(pago.monto) de los pagos completados del usuario en la meta (Art. 1.4)."""
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA)
         .select("monto")
-        .eq("id_meta", meta_id)
-        .eq("id_usuario", user_id)
+        .eq("id_meta", id_meta)
+        .eq("id_usuario", id_usuario)
         .eq("estado", "completada")
         .execute()
     )
-    total = sum(
-        (Decimal(str(row["monto"])) for row in filas(response, "sumar los pagos completados")),
-        Decimal("0"),
-    )
-    return float(total)
+    return sum(int(fila["monto"]) for fila in respuesta.data)
+
+
+def listar_pagos_procesando() -> list[dict]:
+    return obtener_cliente().table(TABLA).select("*").eq("estado", "procesando").order("hora_fecha").execute().data

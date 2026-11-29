@@ -1,514 +1,353 @@
-"""Integración con Solana para firmas, pagos y transferencias de tesorería."""
-from __future__ import annotations
+"""Conexión con Solana: verificación de aportes, firmas de no repudio y envíos desde la Cuenta Maestra.
 
+SolanaAdapter habla con la red; MockSolanaAdapter tiene la misma interfaz y trabaja en memoria
+(demo y pruebas). obtener_solana_adapter() elige uno según SOLANA_MOCK.
+
+Variables de entorno:
+    SOLANA_RPC_URL          RPC de Solana (por defecto devnet)
+    TREASURY_PRIVATE_KEY    clave de la Cuenta Maestra: base58 o arreglo JSON de 64 bytes
+    USDC_MINT               mint de USDC (por defecto el USDC de Circle en devnet)
+    SOLANA_MOCK             "true" para usar MockSolanaAdapter
+"""
+
+import base64
 import json
-import uuid
-from decimal import Decimal, InvalidOperation
-from typing import Any
+import os
+import secrets
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Optional, Union
 
-from app.config import Config
+from solana.rpc.api import Client
+from solana.rpc.commitment import Commitment, Confirmed, Finalized
+from solana.rpc.types import TxOpts
+from solders.keypair import Keypair
+from solders.message import Message
+from solders.pubkey import Pubkey
+from solders.signature import Signature
+from solders.system_program import TransferParams, transfer
+from solders.transaction import Transaction
+from spl.token.constants import TOKEN_PROGRAM_ID
+from spl.token.instructions import (
+    TransferCheckedParams,
+    create_idempotent_associated_token_account,
+    get_associated_token_address,
+    transfer_checked,
+)
+
+RPC_DEVNET = "https://api.devnet.solana.com"
+USDC_MINT_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+USDC_DECIMALES = 6
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
 
 
-class SolanaAdapterError(RuntimeError):
-    """Error explícito al consultar o enviar una operación a Solana."""
+class SolanaError(Exception):
+    pass
 
 
-def _moneda_y_decimales(moneda: str) -> tuple[str, int]:
-    if not isinstance(moneda, str):
-        raise ValueError("La moneda debe ser SOL o USDC.")
-    normalized = moneda.strip().upper()
-    if normalized == "SOL":
-        return normalized, 9
-    if normalized == "USDC":
-        return normalized, 6
-    raise ValueError("La moneda debe ser SOL o USDC.")
+class TransaccionNoEncontradaError(SolanaError):
+    """El hash no existe o todavía no alcanzó el nivel de confirmación pedido; conviene reintentar."""
 
 
-def _monto_decimal(monto: float) -> Decimal:
+class TransaccionInvalidaError(SolanaError):
+    """La transacción existe pero no sirve como aporte (falló, otro origen/destino, monto insuficiente)."""
+
+
+@dataclass(frozen=True)
+class TransferenciaVerificada:
+    hash_transaccion: str
+    origen: str
+    destino: str
+    lamports: int
+    slot: int
+    fecha_bloque: Optional[int]
+
+
+def _cargar_keypair(clave: str) -> Keypair:
+    clave = clave.strip()
+    if not clave:
+        raise SolanaError("Falta TREASURY_PRIVATE_KEY en el entorno")
+    if clave.startswith("["):
+        return Keypair.from_bytes(bytes(json.loads(clave)))
+    return Keypair.from_base58_string(clave)
+
+
+def _decodificar_firma(firma: str) -> Signature:
     try:
-        amount = Decimal(str(monto))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError("El monto debe ser numérico.") from exc
-    if not amount.is_finite() or amount <= 0:
-        raise ValueError("El monto debe ser mayor que cero.")
-    return amount
-
-
-def _unidades_minimas(monto: float, moneda: str) -> tuple[Decimal, int, str]:
-    currency, decimals = _moneda_y_decimales(moneda)
-    amount = _monto_decimal(monto)
-    units = amount * (10**decimals)
-    if units != units.to_integral_value():
-        raise ValueError(
-            f"El monto de {currency} supera su precisión máxima de {decimals} decimales."
-        )
-    integer_units = int(units)
-    if integer_units > 2**64 - 1:
-        raise ValueError("El monto excede el máximo permitido por Solana.")
-    return amount, integer_units, currency
-
-
-def _validar_wallet(wallet: str) -> Any:
-    if not isinstance(wallet, str) or not wallet.strip():
-        raise ValueError("La wallet es obligatoria.")
-    from solders.pubkey import Pubkey
-
-    return Pubkey.from_string(wallet.strip())
-
-
-def _objeto_transaccion(value: Any) -> dict[str, Any]:
-    if isinstance(value, dict):
-        return value
-    to_json = getattr(value, "to_json", None)
-    if not callable(to_json):
-        raise SolanaAdapterError("Solana devolvió un formato de transacción no compatible.")
-    parsed = json.loads(to_json())
-    if not isinstance(parsed, dict):
-        raise SolanaAdapterError("Solana devolvió un formato de transacción inválido.")
-    return parsed
+        return Signature.from_string(firma)
+    except ValueError:
+        crudo = base64.b64decode(firma, validate=True)
+        if len(crudo) != Signature.LENGTH:
+            raise ValueError("La firma debe tener 64 bytes")
+        return Signature.from_bytes(crudo)
 
 
 class SolanaAdapter:
-    """Adaptador síncrono para el RPC y la cuenta maestra de Solana."""
-
     def __init__(
         self,
-        rpc_client: Any | None = None,
-        treasury_public_key: str | None = None,
-        treasury_private_key: str | None = None,
-        usdc_mint: str | None = None,
-    ) -> None:
-        self._rpc_client = rpc_client
-        self._treasury_public_key = (
-            Config.TREASURY_PUBLIC_KEY if treasury_public_key is None else treasury_public_key
+        rpc_url: Optional[str] = None,
+        clave_privada: Optional[str] = None,
+        usdc_mint: Optional[str] = None,
+    ):
+        self._rpc_url = rpc_url or os.environ.get("SOLANA_RPC_URL", RPC_DEVNET)
+        self._clave_privada = clave_privada if clave_privada is not None else os.environ.get("TREASURY_PRIVATE_KEY", "")
+        self._usdc_mint = usdc_mint or os.environ.get("USDC_MINT", USDC_MINT_DEVNET)
+        self._cliente: Optional[Client] = None
+        self._maestra: Optional[Keypair] = None
+
+    @property
+    def cliente(self) -> Client:
+        if self._cliente is None:
+            self._cliente = Client(self._rpc_url, commitment=Confirmed)
+        return self._cliente
+
+    @property
+    def cuenta_maestra(self) -> Keypair:
+        if self._maestra is None:
+            self._maestra = _cargar_keypair(self._clave_privada)
+        return self._maestra
+
+    def direccion_cuenta_maestra(self) -> str:
+        return str(self.cuenta_maestra.pubkey())
+
+    def mint_usdc(self) -> Pubkey:
+        return Pubkey.from_string(self._usdc_mint)
+
+    # -------------------------------------------------------------------------
+    # Wallets y firmas de no repudio (Art. 1.1, 1.3 y 2.2). No usan la red.
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def es_wallet_valida(wallet: str) -> bool:
+        """True si es una dirección de wallet de Solana (clave pública sobre la curva ed25519)."""
+        try:
+            return Pubkey.from_string(wallet).is_on_curve()
+        except (ValueError, TypeError):
+            return False
+
+    @staticmethod
+    def mensaje_verificacion_wallet(id_usuario: str, nonce: str) -> str:
+        """Texto que la wallet firma al registrarse para probar que es suya (Art. 1.1)."""
+        return f"Pacta: verifico que soy duena de esta wallet.\nusuario: {id_usuario}\nnonce: {nonce}"
+
+    @staticmethod
+    def mensaje_voto(id_extraccion: str, id_usuario: str, voto: str, fecha_iso: str) -> str:
+        """Texto canónico que el miembro firma al votar; se guarda en cuorum.mensaje_firmado."""
+        return (
+            "Pacta: voto de extraccion.\n"
+            f"extraccion: {id_extraccion}\nusuario: {id_usuario}\nvoto: {voto}\nfecha: {fecha_iso}"
         )
-        self._treasury_private_key = (
-            Config.TREASURY_PRIVATE_KEY if treasury_private_key is None else treasury_private_key
+
+    @staticmethod
+    def verificar_firma(wallet: str, mensaje: Union[str, bytes], firma: str) -> bool:
+        """Verifica una firma ed25519 hecha con `signMessage` de la wallet. Acepta base58 o base64."""
+        try:
+            clave_publica = Pubkey.from_string(wallet)
+            firma_obj = _decodificar_firma(firma)
+        except (ValueError, TypeError):
+            return False
+        datos = mensaje.encode("utf-8") if isinstance(mensaje, str) else mensaje
+        return firma_obj.verify(clave_publica, datos)
+
+    # -------------------------------------------------------------------------
+    # Verificación de aportes
+    # -------------------------------------------------------------------------
+    def verificar_transferencia_sol(
+        self,
+        hash_transaccion: str,
+        wallet_origen: str,
+        wallet_destino: Optional[str] = None,
+        lamports_minimos: int = 1,
+        confirmacion: Commitment = Finalized,
+    ) -> TransferenciaVerificada:
+        """Comprueba on-chain que `hash_transaccion` es una transferencia de SOL exitosa
+        de `wallet_origen` hacia `wallet_destino` (por defecto, la Cuenta Maestra).
+
+        El monto devuelto es el leído de la blockchain y es el que debe acreditarse.
+        La unicidad del hash la garantiza la tabla pago.
+        """
+        destino = wallet_destino or self.direccion_cuenta_maestra()
+        try:
+            firma = Signature.from_string(hash_transaccion)
+        except ValueError as error:
+            raise TransaccionInvalidaError("hash_transaccion con formato inválido") from error
+
+        respuesta = self.cliente.get_transaction(
+            firma, encoding="jsonParsed", commitment=confirmacion, max_supported_transaction_version=0
         )
-        self._usdc_mint = Config.USDC_MINT if usdc_mint is None else usdc_mint
+        if respuesta.value is None:
+            raise TransaccionNoEncontradaError(f"Transacción {hash_transaccion} no encontrada o sin confirmar")
 
-    def _client(self) -> Any:
-        if self._rpc_client is None:
-            if not Config.SOLANA_RPC_URL:
-                raise SolanaAdapterError("SOLANA_RPC_URL no está configurado.")
-            from solana.rpc.api import Client
-            from solana.rpc.commitment import Finalized
+        datos = json.loads(respuesta.to_json())["result"]
+        meta = datos.get("meta") or {}
+        if meta.get("err") is not None:
+            raise TransaccionInvalidaError(f"La transacción falló on-chain: {meta['err']}")
 
-            self._rpc_client = Client(
-                Config.SOLANA_RPC_URL,
-                commitment=Finalized,
-                timeout=Config.SOLANA_RPC_TIMEOUT,
-            )
-        return self._rpc_client
+        lamports = sum(
+            int(info["lamports"])
+            for info in self._transferencias_sistema(datos)
+            if info.get("source") == wallet_origen and info.get("destination") == destino
+        )
+        _validar_monto_transferido(lamports, lamports_minimos)
+        return TransferenciaVerificada(
+            hash_transaccion=hash_transaccion,
+            origen=wallet_origen,
+            destino=destino,
+            lamports=lamports,
+            slot=datos["slot"],
+            fecha_bloque=datos.get("blockTime"),
+        )
 
-    def _treasury(self) -> Any:
-        if not self._treasury_public_key:
-            raise SolanaAdapterError("TREASURY_PUBLIC_KEY no está configurada.")
-        return _validar_wallet(self._treasury_public_key)
-
-    def _keypair(self) -> Any:
-        if not self._treasury_private_key:
-            raise SolanaAdapterError("TREASURY_PRIVATE_KEY no está configurada.")
-
-        from solders.keypair import Keypair
-
-        private_key = self._treasury_private_key.strip()
-        if private_key.startswith("["):
-            secret_key = json.loads(private_key)
-            if not isinstance(secret_key, list) or any(
-                not isinstance(byte, int) or isinstance(byte, bool) or not 0 <= byte <= 255
-                for byte in secret_key
-            ):
-                raise ValueError("TREASURY_PRIVATE_KEY debe ser una clave Solana válida.")
-            keypair = Keypair.from_bytes(bytes(secret_key))
-        else:
-            keypair = Keypair.from_base58_string(private_key)
-
-        if str(keypair.pubkey()) != str(self._treasury()):
-            raise SolanaAdapterError(
-                "TREASURY_PRIVATE_KEY no corresponde a TREASURY_PUBLIC_KEY."
-            )
-        return keypair
-
-    def verificar_firma_wallet(self, wallet: str, mensaje: str, firma: str) -> bool:
-        public_key = _validar_wallet(wallet)
-        if not isinstance(mensaje, str) or not mensaje:
-            raise ValueError("El mensaje firmado es obligatorio.")
-        if not isinstance(firma, str) or not firma.strip():
-            raise ValueError("La firma es obligatoria.")
-
-        from solders.signature import Signature
-
-        signature = Signature.from_string(firma.strip())
-        return signature.verify(public_key, mensaje.encode("utf-8"))
-
-    def _instrucciones(self, transaction: dict[str, Any]) -> list[dict[str, Any]]:
-        transaction_body = transaction.get("transaction") or {}
-        message = transaction_body.get("message") or {}
-        instructions = list(message.get("instructions") or [])
-        metadata = transaction.get("meta") or {}
-        for group in metadata.get("innerInstructions") or []:
-            instructions.extend(group.get("instructions") or [])
-        return [instruction for instruction in instructions if isinstance(instruction, dict)]
-
-    def _sol_ingresado(self, transaction: dict[str, Any], treasury: str) -> int:
-        total_lamports = 0
-        for instruction in self._instrucciones(transaction):
-            parsed = instruction.get("parsed") or {}
-            info = parsed.get("info") or {}
-            if (
-                instruction.get("program") == "system"
-                and parsed.get("type") == "transfer"
-                and info.get("destination") == treasury
-                and info.get("source") != treasury
-            ):
-                try:
-                    total_lamports += int(info["lamports"])
-                except (KeyError, TypeError, ValueError) as exc:
-                    raise SolanaAdapterError(
-                        "La transferencia SOL contiene un monto RPC inválido."
-                    ) from exc
-        return total_lamports
-
-    def _usdc_ingresado(self, transaction: dict[str, Any], treasury: str) -> int:
-        transaction_body = transaction.get("transaction") or {}
-        message = transaction_body.get("message") or {}
-        account_keys = message.get("accountKeys") or []
-        account_addresses = [
-            key if isinstance(key, str) else key.get("pubkey")
-            for key in account_keys
+    @staticmethod
+    def _transferencias_sistema(datos: dict) -> list[dict]:
+        instrucciones = list(datos["transaction"]["message"]["instructions"])
+        for interna in (datos.get("meta") or {}).get("innerInstructions") or []:
+            instrucciones.extend(interna.get("instructions", []))
+        return [
+            ix["parsed"]["info"]
+            for ix in instrucciones
+            if ix.get("programId") == SYSTEM_PROGRAM
+            and isinstance(ix.get("parsed"), dict)
+            and ix["parsed"].get("type") == "transfer"
         ]
-        account_indexes = {
-            address: index
-            for index, address in enumerate(account_addresses)
-            if isinstance(address, str)
-        }
-        metadata = transaction.get("meta") or {}
-        token_balances = metadata.get("postTokenBalances") or []
-        if not self._usdc_mint:
-            treasury_accounts = {
-                account_addresses[balance["accountIndex"]]
-                for balance in token_balances
-                if balance.get("owner") == treasury
-                and isinstance(balance.get("accountIndex"), int)
-                and 0 <= balance["accountIndex"] < len(account_addresses)
-            }
-            for instruction in self._instrucciones(transaction):
-                parsed = instruction.get("parsed") or {}
-                info = parsed.get("info") or {}
-                if (
-                    instruction.get("program") in {"spl-token", "spl-token-2022"}
-                    and parsed.get("type") in {"transfer", "transferChecked"}
-                    and info.get("destination") in treasury_accounts
-                ):
-                    raise SolanaAdapterError(
-                        "USDC_MINT debe configurarse para verificar transferencias SPL."
-                    )
-            return 0
 
-        destination_accounts: set[str] = set()
-        for balance in token_balances:
-            if (
-                balance.get("owner") == treasury
-                and balance.get("mint") == self._usdc_mint
-            ):
-                account_index = balance.get("accountIndex")
-                if isinstance(account_index, int) and 0 <= account_index < len(account_addresses):
-                    address = account_addresses[account_index]
-                    if isinstance(address, str):
-                        destination_accounts.add(address)
-        source_owners = {
-            balance.get("accountIndex"): balance.get("owner")
-            for balance in metadata.get("preTokenBalances") or []
-            if balance.get("mint") == self._usdc_mint
-        }
-
-        total_units = 0
-        for instruction in self._instrucciones(transaction):
-            parsed = instruction.get("parsed") or {}
-            info = parsed.get("info") or {}
-            if (
-                instruction.get("program") not in {"spl-token", "spl-token-2022"}
-                or parsed.get("type") not in {"transfer", "transferChecked"}
-                or info.get("destination") not in destination_accounts
-            ):
-                continue
-            if parsed.get("type") == "transferChecked" and info.get("mint") != self._usdc_mint:
-                continue
-            source_index = account_indexes.get(info.get("source"))
-            if source_index is not None and source_owners.get(source_index) == treasury:
-                continue
-            amount_value = info.get("amount")
-            if amount_value is None:
-                token_amount = info.get("tokenAmount") or {}
-                amount_value = token_amount.get("amount")
-            try:
-                total_units += int(amount_value)
-            except (TypeError, ValueError) as exc:
-                raise SolanaAdapterError(
-                    "La transferencia USDC contiene un monto RPC inválido."
-                ) from exc
-        return total_units
-
-    def verificar_transaccion_pago(self, hash_tx: str, monto_esperado: float) -> dict:
-        transaction_hash = hash_tx.strip() if isinstance(hash_tx, str) else ""
-        if not transaction_hash:
-            raise ValueError("hash_tx es obligatorio.")
-        expected = _monto_decimal(monto_esperado)
-        treasury = self._treasury()
-
-        from solders.signature import Signature
-        from solana.rpc.commitment import Finalized
-
-        response = self._client().get_transaction(
-            Signature.from_string(transaction_hash),
-            encoding="jsonParsed",
-            commitment=Finalized,
-            max_supported_transaction_version=0,
+    # -------------------------------------------------------------------------
+    # Envíos desde la Cuenta Maestra
+    # -------------------------------------------------------------------------
+    def enviar_sol(self, wallet_destino: str, lamports: int) -> str:
+        """Transfiere SOL desde la Cuenta Maestra y espera la confirmación. Devuelve el hash."""
+        _validar_positivo(lamports, "lamports")
+        maestra = self.cuenta_maestra.pubkey()
+        instruccion = transfer(
+            TransferParams(from_pubkey=maestra, to_pubkey=Pubkey.from_string(wallet_destino), lamports=lamports)
         )
-        if response.value is None:
-            return {
-                "confirmada": False,
-                "hash_transaccion": transaction_hash,
-                "estado": "no_encontrada",
-            }
+        return self._firmar_y_enviar([instruccion])
 
-        transaction = _objeto_transaccion(response.value)
-        metadata = transaction.get("meta") or {}
-        if metadata.get("err") is not None:
-            return {
-                "confirmada": False,
-                "hash_transaccion": transaction_hash,
-                "estado": "fallida",
-            }
-
-        matches: list[tuple[str, int, int]] = []
-        sol_units = self._sol_ingresado(transaction, str(treasury))
-        if sol_units and Decimal(sol_units) / Decimal(10**9) == expected:
-            matches.append(("SOL", sol_units, 9))
-        usdc_units = self._usdc_ingresado(transaction, str(treasury))
-        if usdc_units and Decimal(usdc_units) / Decimal(10**6) == expected:
-            matches.append(("USDC", usdc_units, 6))
-
-        if len(matches) != 1:
-            return {
-                "confirmada": False,
-                "hash_transaccion": transaction_hash,
-                "estado": "monto_o_destino_no_coincide" if not matches else "moneda_ambigua",
-            }
-
-        currency, units, decimals = matches[0]
-        return {
-            "confirmada": True,
-            "hash_transaccion": transaction_hash,
-            "destino": str(treasury),
-            "monto": float(Decimal(units) / Decimal(10**decimals)),
-            "moneda": currency,
-            "estado": "finalizada",
-            "slot": transaction.get("slot"),
-        }
-
-    def transferir_desde_treasury(
-        self,
-        wallet_destino: str,
-        monto: float,
-        moneda: str,
-    ) -> str:
-        destination = _validar_wallet(wallet_destino)
-        _, units, currency = _unidades_minimas(monto, moneda)
-        treasury = self._treasury()
-        if destination == treasury:
-            raise ValueError("La wallet de destino no puede ser la tesorería.")
-        keypair = self._keypair()
-
-        from solders.message import Message
-        from solders.transaction import Transaction
-        from solana.rpc.commitment import Confirmed, Finalized
-        from solana.rpc.types import TxOpts
-
-        instructions = []
-        if currency == "SOL":
-            from solders.system_program import TransferParams, transfer
-
-            instructions.append(
-                transfer(
-                    TransferParams(
-                        from_pubkey=treasury,
-                        to_pubkey=destination,
-                        lamports=units,
-                    )
+    def enviar_usdc(self, wallet_destino: str, micro_usdc: int) -> str:
+        """Transfiere USDC desde la Cuenta Maestra; crea la cuenta de token del destino si no existe."""
+        _validar_positivo(micro_usdc, "micro_usdc")
+        maestra = self.cuenta_maestra.pubkey()
+        mint = self.mint_usdc()
+        destino = Pubkey.from_string(wallet_destino)
+        instrucciones = [
+            create_idempotent_associated_token_account(payer=maestra, owner=destino, mint=mint),
+            transfer_checked(
+                TransferCheckedParams(
+                    program_id=TOKEN_PROGRAM_ID,
+                    source=get_associated_token_address(maestra, mint),
+                    mint=mint,
+                    dest=get_associated_token_address(destino, mint),
+                    owner=maestra,
+                    amount=micro_usdc,
+                    decimals=USDC_DECIMALES,
                 )
-            )
-        else:
-            if not self._usdc_mint:
-                raise SolanaAdapterError("USDC_MINT no está configurado.")
-            from solders.pubkey import Pubkey
-            from spl.token.constants import TOKEN_PROGRAM_ID
-            from spl.token.instructions import (
-                TransferCheckedParams,
-                create_associated_token_account,
-                get_associated_token_address,
-                transfer_checked,
-            )
-
-            mint = Pubkey.from_string(self._usdc_mint)
-            source_account = get_associated_token_address(treasury, mint)
-            destination_account = get_associated_token_address(destination, mint)
-            client = self._client()
-            if client.get_account_info(
-                destination_account,
-                commitment=Confirmed,
-            ).value is None:
-                instructions.append(
-                    create_associated_token_account(
-                        payer=treasury,
-                        owner=destination,
-                        mint=mint,
-                    )
-                )
-            instructions.append(
-                transfer_checked(
-                    TransferCheckedParams(
-                        program_id=TOKEN_PROGRAM_ID,
-                        source=source_account,
-                        mint=mint,
-                        dest=destination_account,
-                        owner=treasury,
-                        amount=units,
-                        decimals=6,
-                    )
-                )
-            )
-
-        client = self._client()
-        latest_blockhash = client.get_latest_blockhash(commitment=Confirmed).value
-        if latest_blockhash is None:
-            raise SolanaAdapterError("El RPC no devolvió un blockhash reciente.")
-        message = Message.new_with_blockhash(
-            instructions,
-            treasury,
-            latest_blockhash.blockhash,
-        )
-        transaction = Transaction.new_unsigned(message)
-        transaction.sign([keypair], latest_blockhash.blockhash)
-        signature = client.send_transaction(
-            transaction,
-            opts=TxOpts(
-                skip_confirmation=True,
-                skip_preflight=False,
-                preflight_commitment=Confirmed,
-                last_valid_block_height=latest_blockhash.last_valid_block_height,
             ),
-        ).value
-        if signature is None:
-            raise SolanaAdapterError("El RPC no devolvió la firma de la transferencia.")
+        ]
+        return self._firmar_y_enviar(instrucciones)
 
-        confirmation = client.confirm_transaction(
-            signature,
-            commitment=Finalized,
-            last_valid_block_height=latest_blockhash.last_valid_block_height,
+    def saldo_sol_cuenta_maestra(self) -> int:
+        return self.cliente.get_balance(self.cuenta_maestra.pubkey()).value
+
+    def saldo_usdc_cuenta_maestra(self) -> int:
+        cuenta = get_associated_token_address(self.cuenta_maestra.pubkey(), self.mint_usdc())
+        return int(self.cliente.get_token_account_balance(cuenta).value.amount)
+
+    def _firmar_y_enviar(self, instrucciones: list) -> str:
+        maestra = self.cuenta_maestra
+        blockhash = self.cliente.get_latest_blockhash().value.blockhash
+        transaccion = Transaction(
+            [maestra], Message.new_with_blockhash(instrucciones, maestra.pubkey(), blockhash), blockhash
         )
-        statuses = confirmation.value or []
-        if not statuses or statuses[0] is None:
-            raise SolanaAdapterError("La transferencia no alcanzó confirmación final.")
-        if statuses[0].err is not None:
-            raise SolanaAdapterError("La transferencia fue rechazada por Solana.")
-        return str(signature)
+        firma = self.cliente.send_transaction(transaccion, opts=TxOpts(preflight_commitment=Confirmed)).value
+        self.cliente.confirm_transaction(firma, commitment=Confirmed)
+        return str(firma)
 
 
-class MockSolanaAdapter:
-    """Adaptador de demo que solo verifica fixtures registrados explícitamente."""
+class MockSolanaAdapter(SolanaAdapter):
+    """Misma interfaz que SolanaAdapter, sin red. Las firmas se verifican de verdad (ed25519).
 
-    def __init__(self, treasury_public_key: str | None = None) -> None:
-        self._treasury_public_key = (
-            Config.TREASURY_PUBLIC_KEY if treasury_public_key is None else treasury_public_key
-        )
-        self._firmas: set[tuple[str, str, str]] = set()
-        self._transacciones: dict[str, dict[str, Any]] = {}
+    Para simular un aporte: registrar_transferencia_sol(hash, origen, lamports) y después
+    verificar_transferencia_sol(hash, origen).
+    """
 
-    def registrar_firma(self, wallet: str, mensaje: str, firma: str) -> None:
-        self._firmas.add((wallet, mensaje, firma))
+    def __init__(self, saldo_sol: int = 0, saldo_usdc: int = 0, clave_privada: Optional[str] = None):
+        super().__init__(rpc_url="mock://", clave_privada=clave_privada or "", usdc_mint=USDC_MINT_DEVNET)
+        if not clave_privada:
+            self._maestra = Keypair()
+        self.saldo_sol = saldo_sol
+        self.saldo_usdc = saldo_usdc
+        self._transferencias: dict[str, tuple[str, str, int]] = {}
+        self.envios: list[dict] = []
 
-    def registrar_transaccion(self, hash_tx: str, datos: dict[str, Any]) -> None:
-        if not isinstance(datos, dict):
-            raise TypeError("datos debe ser un diccionario.")
-        self._transacciones[exigir_hash(hash_tx)] = dict(datos)
+    @property
+    def cliente(self) -> Client:
+        raise SolanaError("MockSolanaAdapter no usa RPC")
 
-    def verificar_firma_wallet(self, wallet: str, mensaje: str, firma: str) -> bool:
-        if not wallet or not mensaje or not firma:
-            raise ValueError("wallet, mensaje y firma son obligatorios.")
-        return (wallet, mensaje, firma) in self._firmas
+    def registrar_transferencia_sol(
+        self, hash_transaccion: str, wallet_origen: str, lamports: int, wallet_destino: Optional[str] = None
+    ) -> None:
+        destino = wallet_destino or self.direccion_cuenta_maestra()
+        self._transferencias[hash_transaccion] = (wallet_origen, destino, lamports)
+        if destino == self.direccion_cuenta_maestra():
+            self.saldo_sol += lamports
 
-    def verificar_transaccion_pago(self, hash_tx: str, monto_esperado: float) -> dict:
-        transaction_hash = exigir_hash(hash_tx)
-        expected = _monto_decimal(monto_esperado)
-        transaction = self._transacciones.get(transaction_hash)
-        if transaction is None:
-            return {
-                "confirmada": False,
-                "hash_transaccion": transaction_hash,
-                "estado": "no_encontrada",
-                "es_mock": True,
-            }
-        currency, _ = _moneda_y_decimales(transaction.get("moneda", ""))
-        amount = _monto_decimal(transaction.get("monto"))
-        confirmed = (
-            transaction.get("confirmada") is True
-            and transaction.get("destino") == self._treasury_public_key
-            and amount == expected
-        )
-        return {
-            "confirmada": confirmed,
-            "hash_transaccion": transaction_hash,
-            "destino": transaction.get("destino"),
-            "monto": float(amount),
-            "moneda": currency,
-            "estado": "simulada" if confirmed else "no_coincide",
-            "es_mock": True,
-        }
-
-    def transferir_desde_treasury(
+    def verificar_transferencia_sol(
         self,
-        wallet_destino: str,
-        monto: float,
-        moneda: str,
-    ) -> str:
-        _validar_wallet(wallet_destino)
-        amount, _, currency = _unidades_minimas(monto, moneda)
-        signature = f"mock-{uuid.uuid4()}"
-        self._transacciones[signature] = {
-            "confirmada": True,
-            "destino": wallet_destino,
-            "monto": str(amount),
-            "moneda": currency,
-            "direccion": "salida",
-        }
-        return signature
+        hash_transaccion: str,
+        wallet_origen: str,
+        wallet_destino: Optional[str] = None,
+        lamports_minimos: int = 1,
+        confirmacion: Commitment = Finalized,
+    ) -> TransferenciaVerificada:
+        destino = wallet_destino or self.direccion_cuenta_maestra()
+        if hash_transaccion not in self._transferencias:
+            raise TransaccionNoEncontradaError(f"Transacción {hash_transaccion} no encontrada (mock)")
+        origen_real, destino_real, lamports = self._transferencias[hash_transaccion]
+        monto = lamports if (origen_real, destino_real) == (wallet_origen, destino) else 0
+        _validar_monto_transferido(monto, lamports_minimos)
+        return TransferenciaVerificada(hash_transaccion, wallet_origen, destino, monto, slot=0, fecha_bloque=None)
+
+    def enviar_sol(self, wallet_destino: str, lamports: int) -> str:
+        _validar_positivo(lamports, "lamports")
+        return self._registrar_envio(wallet_destino, "SOL", lamports)
+
+    def enviar_usdc(self, wallet_destino: str, micro_usdc: int) -> str:
+        _validar_positivo(micro_usdc, "micro_usdc")
+        return self._registrar_envio(wallet_destino, "USDC", micro_usdc)
+
+    def saldo_sol_cuenta_maestra(self) -> int:
+        return self.saldo_sol
+
+    def saldo_usdc_cuenta_maestra(self) -> int:
+        return self.saldo_usdc
+
+    def _registrar_envio(self, wallet_destino: str, activo: str, monto: int) -> str:
+        Pubkey.from_string(wallet_destino)
+        atributo = "saldo_sol" if activo == "SOL" else "saldo_usdc"
+        if getattr(self, atributo) < monto:
+            raise SolanaError(f"Saldo {activo} insuficiente en la Cuenta Maestra (mock)")
+        setattr(self, atributo, getattr(self, atributo) - monto)
+        hash_transaccion = str(Signature.from_bytes(secrets.token_bytes(64)))
+        self.envios.append({"hash": hash_transaccion, "destino": wallet_destino, "activo": activo, "monto": monto})
+        return hash_transaccion
 
 
-def exigir_hash(hash_tx: str) -> str:
-    if not isinstance(hash_tx, str) or not hash_tx.strip():
-        raise ValueError("hash_tx es obligatorio.")
-    return hash_tx.strip()
+def _validar_monto_transferido(lamports: int, lamports_minimos: int) -> None:
+    if lamports == 0:
+        raise TransaccionInvalidaError(
+            "La transacción no transfiere SOL desde la wallet del usuario a la Cuenta Maestra"
+        )
+    if lamports < lamports_minimos:
+        raise TransaccionInvalidaError(f"Monto insuficiente: {lamports} < {lamports_minimos} lamports")
 
 
-_adaptador: SolanaAdapter | MockSolanaAdapter | None = None
+def _validar_positivo(monto: int, nombre: str) -> None:
+    if monto <= 0:
+        raise ValueError(f"{nombre} debe ser mayor a 0")
 
 
-def _obtener_adaptador() -> SolanaAdapter | MockSolanaAdapter:
-    global _adaptador
-    if _adaptador is None:
-        _adaptador = MockSolanaAdapter() if Config.USE_MOCK_SOLANA else SolanaAdapter()
-    return _adaptador
-
-
-def verificar_firma_wallet(wallet: str, mensaje: str, firma: str) -> bool:
-    return _obtener_adaptador().verificar_firma_wallet(wallet, mensaje, firma)
-
-
-def verificar_transaccion_pago(hash_tx: str, monto_esperado: float) -> dict:
-    return _obtener_adaptador().verificar_transaccion_pago(hash_tx, monto_esperado)
-
-
-def transferir_desde_treasury(wallet_destino: str, monto: float, moneda: str) -> str:
-    return _obtener_adaptador().transferir_desde_treasury(wallet_destino, monto, moneda)
+@lru_cache(maxsize=1)
+def obtener_solana_adapter() -> SolanaAdapter:
+    """Instancia única para el backend: MockSolanaAdapter si SOLANA_MOCK=true, si no SolanaAdapter."""
+    if os.environ.get("SOLANA_MOCK", "").lower() == "true":
+        return MockSolanaAdapter()
+    return SolanaAdapter()
