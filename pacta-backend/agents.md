@@ -108,6 +108,8 @@ pacta-backend/
 
 Respetar exactamente los nombres de tablas, columnas y estados permitidos:
 
+La migración `supabase/migrations/20261128230000_pacta_repository_rpcs.sql` añade la columna `moneda` (`SOL` | `USDC`) a `meta`, `pago`, `extraccion` y `deposito`. Los registros existentes se consideran SOL mediante el valor predeterminado. `pacta_crear_pago` incrementa `meta.abonado` en la misma transacción solo cuando el pago se crea como `completada`; la capa de servicios debe llamarla después de verificar la transacción y no sumar ese pago de nuevo con `sumar_abonado`. Para operaciones reales, `USDC_MINT` debe corresponder al cluster de `SOLANA_RPC_URL` y `USE_MOCK_SOLANA` debe ser `false`.
+
 
 
 \- \*\*`usuario`\*\*: `id\_usuario` (PK), `nombre\_usuario`, `contraseña`, `wallet` (única y verificada), `hora\_fecha\_registro`.
