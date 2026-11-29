@@ -61,15 +61,13 @@
         <!-- Moneda, Monto y Fecha -->
         <div class="fila-campos">
             <div class="campo-grupo">
-                <label for="moneda">Moneda</label>
-                <select id="moneda" name="moneda" class="input-pacta" onchange="actualizarPreview()">
-                    <option value="$">USD / ARS ($)</option>
-                    <option value="◈ ">SOL (◈)</option>
-                </select>
+                <label>Moneda de la meta</label>
+                <div class="input-pacta">SOL (Solana)</div>
+                <input type="hidden" id="moneda" value="SOL ">
             </div>
 
             <div class="campo-grupo">
-                <label for="objetivo">Monto objetivo</label>
+                <label for="objetivo">Monto objetivo (SOL)</label>
                 <input type="number" id="objetivo" name="objetivo" min="1" step="any" required placeholder="1000" class="input-pacta" oninput="actualizarPreview()">
             </div>
 

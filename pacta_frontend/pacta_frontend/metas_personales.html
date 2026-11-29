@@ -62,4 +62,7 @@
     </article>
     {% endfor %}
 </div>
+{% if not metas %}
+<p class="texto-secundario">No tienes metas personales todavía.</p>
+{% endif %}
 {% endblock %}

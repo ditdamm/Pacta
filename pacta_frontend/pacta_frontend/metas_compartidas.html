@@ -9,9 +9,17 @@
 
 {% block contenido %}
 <div class="barra-acciones-vista">
-    <p class="texto-secundario">Mostrando <strong>{{ metas|length }}</strong> metas compartidas</p>
-    <button class="btn-morado">+ Crear meta compartida</button>
+    <p class="texto-secundario">Tus metas grupales activas: <strong>{{ metas|length }}</strong></p>
+    <a href="{{ url_for('nueva_meta_cliente', tipo='Compartida') }}" class="btn-morado" style="text-decoration: none;">
+        + Crear meta grupal
+    </a>
 </div>
+
+<form method="POST" action="{{ url_for('unirse_a_meta') }}" class="form-unirse-meta">
+    <label for="id-meta-unirse">¿Te invitaron a una meta grupal?</label>
+    <input id="id-meta-unirse" name="id_meta" required placeholder="Pega el ID de la meta">
+    <button type="submit" class="btn-morado">Unirme</button>
+</form>
 
 <div class="grid-metas">
     {% for meta in metas %}
@@ -20,7 +28,7 @@
 
     <article class="tarjeta-meta">
         <div class="meta-header">
-            <span class="badge-tipo tipo-compartida">Compartida ({{ meta.integrantes|length }})</span>
+            <span class="badge-tipo tipo-compartida">Grupal</span>
 
             {% set clase_estado = 'estado-progreso' %}
             {% if meta.estado == 'Completada' %}{% set clase_estado = 'estado-completada' %}
@@ -37,12 +45,6 @@
         </div>
 
         <!-- Participantes -->
-        <div class="lista-participantes">
-            {% for persona in meta.integrantes %}
-            <span class="chip-persona">{{ persona }}</span>
-            {% endfor %}
-        </div>
-
         <div class="progreso-bloque">
             <div class="progreso-info">
                 <span>{{ meta.moneda }}{{ meta.actual }} / {{ meta.moneda }}{{ meta.objetivo }}</span>
@@ -63,7 +65,12 @@
                 <span>{{ meta.fecha_fin }}</span>
             </div>
         </div>
+
+        <a href="{{ url_for('detalle_meta_cliente', meta_id=meta.id) }}" class="btn-detalle">Ver detalles</a>
     </article>
     {% endfor %}
 </div>
+{% if not metas %}
+<p class="texto-secundario">Todavía no participas en metas grupales. Crea una o únete con su identificador.</p>
+{% endif %}
 {% endblock %}
