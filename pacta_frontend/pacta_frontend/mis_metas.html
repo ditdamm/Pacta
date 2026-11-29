@@ -87,4 +87,10 @@
     </article>
     {% endfor %}
 </div>
+{% if not metas %}
+<p class="texto-secundario">Todavía no tienes metas. Crea una personal o grupal para empezar.</p>
+<a href="{{ url_for('nueva_meta_cliente') }}" class="btn-morado" style="width: fit-content; text-decoration: none;">
+    Crear mi primera meta
+</a>
+{% endif %}
 {% endblock %}

@@ -2,10 +2,33 @@
 from flask import Blueprint, jsonify, request
 
 from app.adapters.jupiter_adapter import PrecioNoDisponibleError
-from app.adapters.solana_adapter import SolanaError
+from app.adapters.solana_adapter import (
+    MockSolanaAdapter,
+    SolanaError,
+    obtener_solana_adapter,
+)
 from app.services.pago_service import PagoNoProcesadoError, PagoService
 
 pago_bp = Blueprint("pagos", __name__, url_prefix="/api/pagos")
+
+
+@pago_bp.get("/cuenta-maestra")
+def obtener_cuenta_maestra():
+    try:
+        adaptador = obtener_solana_adapter()
+        wallet = adaptador.direccion_cuenta_maestra()
+    except SolanaError as error:
+        return jsonify({"ok": False, "data": None, "error": str(error)}), 503
+    return jsonify(
+        {
+            "ok": True,
+            "data": {
+                "wallet": wallet,
+                "modo_demo": isinstance(adaptador, MockSolanaAdapter),
+            },
+            "error": None,
+        }
+    ), 200
 
 
 @pago_bp.post("/registrar")

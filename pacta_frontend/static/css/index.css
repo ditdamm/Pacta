@@ -9,7 +9,7 @@ body {
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     color: #ffffff;
     background: radial-gradient(circle at center, #240b4c 0%, #0d051d 65%, #06020e 100%);
-    overflow: hidden;
+    overflow-y: auto;
 }
 
 /* Fija la animación detrás de la tarjeta */
@@ -73,7 +73,7 @@ body {
     margin-bottom: 2rem;
 }
 
-.loading-card span {
+.btn-entrar-link span {
     display: inline-block;
     padding: 0.75rem 1.75rem;
     background: linear-gradient(135deg, #7e22ce 0%, #9333ea 100%);
@@ -85,7 +85,7 @@ body {
     transition: background 0.3s ease, transform 0.2s ease;
 }
 
-.loading-card:hover span {
+.btn-entrar-link:hover span {
     background: linear-gradient(135deg, #9333ea 0%, #a855f7 100%);
     transform: scale(1.03);
 }
@@ -216,4 +216,124 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+.auth-card {
+    max-width: 470px;
+    padding: 2.5rem;
+}
+
+.auth-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 5px;
+    margin: 0 0 18px;
+    border: 1px solid rgba(192, 132, 252, 0.25);
+    border-radius: 12px;
+    background: rgba(15, 10, 30, 0.65);
+}
+
+.auth-tab {
+    flex: 1;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: #c4b5fd;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+.auth-tab.activo {
+    color: #ffffff;
+    background: rgba(147, 51, 234, 0.55);
+}
+
+.auth-panel {
+    text-align: left;
+}
+
+.auth-panel > label:not(.terms-check) {
+    color: #e9d5ff;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.wallet-button {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid rgba(192, 132, 252, 0.4);
+    border-radius: 8px;
+    color: #f3e8ff;
+    background: rgba(147, 51, 234, 0.16);
+    font: inherit;
+    cursor: pointer;
+}
+
+.wallet-button:hover {
+    background: rgba(147, 51, 234, 0.3);
+}
+
+.wallet-button:disabled,
+.btn-entrar-link:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.wallet-help {
+    margin: 0 !important;
+    color: #a1a1aa !important;
+    font-size: 0.8rem !important;
+    text-align: center;
+}
+
+.terms-check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #d4d4d8;
+    font-size: 0.85rem;
+}
+
+.login-form .terms-check input {
+    width: auto;
+    accent-color: #a855f7;
+}
+
+.terms-check span {
+    padding: 0;
+    color: inherit;
+    background: none;
+    box-shadow: none;
+}
+
+.auth-message {
+    padding: 10px 12px;
+    margin: 0 0 14px !important;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 0.88rem !important;
+    text-align: left;
+}
+
+.auth-error {
+    color: #fecaca !important;
+    background: rgba(220, 38, 38, 0.14);
+    border-color: rgba(248, 113, 113, 0.35);
+}
+
+.auth-success {
+    color: #bbf7d0 !important;
+    background: rgba(22, 163, 74, 0.14);
+    border-color: rgba(74, 222, 128, 0.35);
+}
+
+.auth-card .btn-entrar-link {
+    width: 100%;
+}
+
+@media (max-width: 520px) {
+    .auth-card {
+        padding: 2rem 1.25rem;
+    }
 }

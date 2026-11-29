@@ -50,17 +50,26 @@
         <header class="barra-superior">
             <div>
                 <h1>{% block encabezado %}Resumen{% endblock %}</h1>
-                <p>{% block subtitulo %}Bienvenido a tu centro financiero{% endblock %}</p>
+                <p>{% block subtitulo %}Bienvenido, {{ session.get('usuario', {}).get('nombre_usuario', 'usuario') }}{% endblock %}</p>
             </div>
             <div class="acciones-top">
-                <span class="insignia-demo">DATOS SIMULADOS</span>
-                <a href="{{ url_for('index') }}" class="btn-salir">Salir</a>
-                <a href="{{ url_for('index') }}" class="btn-cerrar-sesion">Cerrar sesión</a>
-                <a href="#" class="avatar-usuario" title="Ver perfil de usuario">C</a>
+                <span class="insignia-demo">Metas conectadas · Mercado demo</span>
+                <form method="POST" action="{{ url_for('cerrar_sesion') }}">
+                    <button type="submit" class="btn-cerrar-sesion">Cerrar sesión</button>
+                </form>
             </div>
         </header>
 
         <section class="area-contenido">
+            {% with mensajes = get_flashed_messages(with_categories=true) %}
+                {% if mensajes %}
+                    <div class="mensajes-flash" role="status">
+                        {% for categoria, mensaje in mensajes %}
+                            <div class="mensaje-flash {{ categoria }}">{{ mensaje }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
             {% block contenido %}{% endblock %}
         </section>
     </main>

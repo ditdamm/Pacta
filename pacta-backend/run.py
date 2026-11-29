@@ -10,4 +10,8 @@ app = create_app()
 if __name__ == "__main__":
     if not Config.DEBUG or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
         iniciar_worker()
-    app.run(host="0.0.0.0", port=Config.PORT, debug=Config.DEBUG)
+    app.run(
+        host=os.environ.get("PACTA_BACKEND_HOST", "127.0.0.1"),
+        port=Config.PORT,
+        debug=Config.DEBUG,
+    )
