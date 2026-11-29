@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}{% endblock %}Pacta</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    {% block estilos %}{% endblock %}
+</head>
+<body>
+<div class="diseno-app">
+    <aside class="barra-lateral">
+        <a href="{{ url_for('resumen_cliente') }}" class="marca">
+            <div class="logo-d">P</div>
+            <div>
+                <h2>Pacta</h2>
+                <span>Financial ecosystem</span>
+            </div>
+        </a>
+
+        <div class="categoria-menu">GENERAL</div>
+        <a href="{{ url_for('resumen_cliente') }}" class="enlace-nav {% if pagina_activa == 'resumen' %}activo{% endif %}">
+            ⊞ Resumen
+        </a>
+        <a href="{{ url_for('mis_metas_cliente') }}" class="enlace-nav {% if pagina_activa == 'mis_metas' %}activo{% endif %}">
+            ◎ Mis metas
+        </a>
+
+        <div class="categoria-menu">GESTIÓN</div>
+        <a href="{{ url_for('mis_fondos_cliente') }}" class="enlace-nav {% if pagina_activa == 'mis_fondos' %}activo{% endif %}">
+            ◈ Mis fondos
+        </a>
+        <a href="{{ url_for('metas_personales_cliente') }}" class="enlace-nav {% if pagina_activa == 'metas_personales' %}activo{% endif %}">
+            ♙ Metas personales
+        </a>
+        <a href="{{ url_for('metas_compartidas_cliente') }}" class="enlace-nav {% if pagina_activa == 'metas_compartidas' %}activo{% endif %}">
+            ◉ Metas compartidas
+        </a>
+        <a href="{{ url_for('transacciones_cliente') }}" class="enlace-nav {% if pagina_activa == 'transacciones' %}activo{% endif %}">
+            ⇄ Transacciones
+        </a>
+
+        <div class="categoria-menu">ECOSISTEMA</div>
+        <a href="{{ url_for('solana_cliente') }}" class="enlace-nav {% if pagina_activa == 'solana' %}activo{% endif %}">
+            ◈ Solana
+        </a>
+    </aside>
+
+    <main class="zona-derecha">
+        <header class="barra-superior">
+            <div>
+                <h1>{% block encabezado %}Resumen{% endblock %}</h1>
+                <p>{% block subtitulo %}Bienvenido, {{ session.get('usuario', {}).get('nombre_usuario', 'usuario') }}{% endblock %}</p>
+            </div>
+            <div class="acciones-top">
+                <span class="insignia-demo">Metas conectadas · Mercado demo</span>
+                <form method="POST" action="{{ url_for('cerrar_sesion') }}">
+                    <button type="submit" class="btn-cerrar-sesion">Cerrar sesión</button>
+                </form>
+            </div>
+        </header>
+
+        <section class="area-contenido">
+            {% with mensajes = get_flashed_messages(with_categories=true) %}
+                {% if mensajes %}
+                    <div class="mensajes-flash" role="status">
+                        {% for categoria, mensaje in mensajes %}
+                            <div class="mensaje-flash {{ categoria }}">{{ mensaje }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+            {% block contenido %}{% endblock %}
+        </section>
+    </main>
+</div>
+</body>
+</html>

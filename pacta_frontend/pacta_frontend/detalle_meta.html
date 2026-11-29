@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block titulo %}{{ meta.titulo }} | {% endblock %}
+{% block encabezado %}{{ meta.titulo }}{% endblock %}
+{% block subtitulo %}Detalle completo y movimientos de la meta{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metas.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div>
+    <a href="{{ url_for('mis_metas_cliente') }}" class="btn-salir">← Volver a Mis Metas</a>
+</div>
+
+{% set porcentaje = ((meta.actual / meta.objetivo) * 100) | round | int %}
+{% if porcentaje > 100 %}{% set porcentaje = 100 %}{% endif %}
+
+<div class="panel-detalle-meta">
+    <div class="meta-header">
+        <span class="badge-tipo {{ 'tipo-compartida' if meta.tipo == 'Compartida' else 'tipo-personal' }}">
+            Meta {{ meta.tipo }}
+        </span>
+        <span class="badge-estado estado-progreso">{{ meta.estado }}</span>
+    </div>
+
+    <p class="descripcion-meta">{{ meta.descripcion or 'Objetivo financiero registrado en Pacta.' }}</p>
+
+    {% if meta.tipo == 'Compartida' %}
+    <div class="meta-id-compartir">
+        <span>Comparte este identificador para invitar integrantes:</span>
+        <code>{{ meta.id }}</code>
+    </div>
+    {% endif %}
+
+    <div class="progreso-bloque">
+        <div class="progreso-info">
+            <span>Acumulado: <strong id="texto-acumulado">{{ meta.moneda }}{{ meta.actual }}</strong> de {{ meta.moneda }}{{ meta.objetivo }}</span>
+            <strong id="texto-porcentaje">{{ porcentaje }}%</strong>
+        </div>
+        <div class="barra-fondo">
+            <div class="barra-relleno" id="barra-progreso" style="width: {{ porcentaje }}%;"></div>
+        </div>
+    </div>
+
+    <div class="meta-fechas">
+        <div>
+            <small>Fecha de creación</small>
+            <span>{{ meta.fecha_creacion }}</span>
+        </div>
+        <div>
+            <small>Fecha de finalización</small>
+            <span>{{ meta.fecha_fin }}</span>
+        </div>
+        <div>
+            <small>Restante para la meta</small>
+            <span id="texto-restante">{{ meta.moneda }}{{ [meta.objetivo - meta.actual, 0] | max }}</span>
+        </div>
+    </div>
+
+    {% if meta.integrantes %}
+    <div>
+        <small style="color: var(--text-muted); display: block; margin-bottom: 8px;">Participantes ({{ meta.integrantes|length }})</small>
+        <div class="lista-participantes">
+            {% for persona in meta.integrantes %}
+            <span class="chip-persona">{{ persona }}</span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- El API verifica el hash y acredita el aporte en el libro mayor. -->
+    {% if meta.estado == 'En progreso' %}
+    <div id="depositar" class="caja-operacion">
+        <h4>Acreditar un aporte SOL</h4>
+        {% if modo_demo %}
+        <p>El backend está en modo demo. No envíes fondos: las transferencias reales no se pueden verificar en este modo.</p>
+        {% elif cuenta_maestra %}
+        <p>Envía SOL desde la wallet registrada a esta Cuenta Maestra y pega la firma confirmada:</p>
+        <div class="meta-id-compartir"><code>{{ cuenta_maestra }}</code></div>
+        <form method="POST" action="{{ url_for('registrar_deposito', meta_id=meta.id) }}" class="form-aporte-real">
+            <label for="hash-transaccion">Firma de transacción Solana</label>
+            <input id="hash-transaccion" name="hash_transaccion" required
+                   placeholder="Firma/hash de la transferencia">
+            <button type="submit" class="btn-morado">Verificar y acreditar aporte</button>
+        </form>
+        {% else %}
+        <p>No se pudo obtener la Cuenta Maestra; no envíes una transferencia todavía.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+{% endblock %}

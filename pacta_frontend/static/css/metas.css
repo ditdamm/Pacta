@@ -1,0 +1,458 @@
+.resumen-metas-top {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+}
+
+.tarjeta-contador {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    border-radius: 14px;
+}
+
+.tarjeta-contador span {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.tarjeta-contador strong {
+    display: block;
+    font-size: 2rem;
+    margin: 6px 0;
+}
+
+.tarjeta-contador small {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.texto-morado {
+    color: var(--purple-light);
+}
+
+/* Grid y tarjetas con borde morado al hover */
+.grid-metas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px;
+}
+
+.tarjeta-meta {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: border-color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
+}
+
+/* Efecto borde morado al pasar el cursor */
+.tarjeta-meta:hover {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.3);
+    transform: translateY(-2px);
+}
+
+.meta-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.badge-tipo, .badge-estado {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+}
+
+.tipo-personal {
+    background: rgba(139, 92, 246, 0.14);
+    color: var(--purple-light);
+}
+
+.tipo-compartida {
+    background: rgba(59, 130, 246, 0.14);
+    color: #60a5fa;
+}
+
+/* Estados */
+.estado-progreso {
+    background: rgba(161, 161, 170, 0.12);
+    color: var(--text-secondary);
+}
+
+.estado-completada {
+    background: rgba(34, 197, 94, 0.14);
+    color: var(--green);
+}
+
+.estado-excedida {
+    background: rgba(245, 158, 11, 0.14);
+    color: var(--orange);
+}
+
+.estado-cancelada {
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+}
+
+.tarjeta-meta h3 {
+    font-size: 1.15rem;
+    color: var(--text-primary);
+}
+
+/* Barra de progreso */
+.progreso-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.progreso-info strong {
+    color: var(--purple-light);
+}
+
+.barra-fondo {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-hover);
+    border-radius: 99px;
+    overflow: hidden;
+}
+
+.barra-relleno {
+    height: 100%;
+    background: linear-gradient(90deg, var(--purple), var(--purple-light));
+    border-radius: 99px;
+}
+
+/* Fechas */
+.meta-fechas {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.meta-fechas small {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+}
+
+.meta-fechas span {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.fecha-derecha {
+    text-align: right;
+}
+
+.barra-acciones-vista {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.texto-secundario {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.descripcion-meta {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 4px;
+}
+
+.lista-participantes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.chip-persona {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+    padding: 3px 9px;
+    border-radius: 8px;
+}
+
+/* Botones en el pie de cada tarjeta */
+.meta-acciones {
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 6px;
+}
+
+.btn-detalle, .btn-depositar, .btn-transferir {
+    flex: 1;
+    text-align: center;
+    text-decoration: none;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    transition: 0.2s ease;
+}
+
+.btn-detalle {
+    color: var(--text-secondary);
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+}
+
+.btn-detalle:hover {
+    color: var(--text-primary);
+    border-color: var(--purple);
+}
+
+.btn-depositar {
+    color: #ffffff;
+    background: var(--purple);
+    border: 1px solid var(--purple);
+}
+
+.btn-depositar:hover {
+    background: var(--purple-light);
+}
+
+.btn-transferir {
+    color: var(--orange);
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.btn-transferir:hover {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: var(--orange);
+}
+
+/* Vista de detalle de meta */
+.panel-detalle-meta {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.caja-operacion {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.caja-operacion h4 {
+    font-size: 0.95rem;
+    margin-bottom: 12px;
+}
+
+.form-simulado {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.input-pacta {
+    flex: 1;
+    min-width: 200px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+}
+
+.btn-transferir-solid {
+    background: var(--orange);
+    color: #0b0b12;
+    border: none;
+    padding: 11px 20px;
+    border-radius: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* Cartel flotante (Toast) */
+.toast-flotante {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    background: var(--bg-card);
+    border: 1px solid var(--purple);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(139, 92, 246, 0.25);
+    border-radius: 14px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    z-index: 9999;
+    opacity: 0;
+    transform: translateY(20px);
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast-flotante.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.toast-icono {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(34, 197, 94, 0.16);
+    color: var(--green);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.toast-flotante strong {
+    display: block;
+    font-size: 0.92rem;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+}
+
+.toast-flotante p {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+/* Estilo cuando falta ingresar un monto válido */
+.toast-flotante.toast-error {
+    border-color: #ef4444;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+.toast-flotante.toast-error .toast-icono {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+}
+
+/* Modal Flotante de Reconfirmación y Carga */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 11, 18, 0.78);
+    backdrop-filter: blur(5px);
+    display: none; /* Oculto completamente cuando no está activo */
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+
+.modal-overlay.activo {
+    display: flex; /* Solo aparece cuando tiene la clase activo */
+}
+
+
+.modal-caja {
+    background: var(--bg-card);
+    border: 1px solid var(--purple);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(139, 92, 246, 0.25);
+    border-radius: 18px;
+    padding: 32px 28px;
+    width: 90%;
+    max-width: 410px;
+    text-align: center;
+    transform: scale(0.94);
+    transition: transform 0.25s ease;
+}
+
+.modal-overlay.activo .modal-caja {
+    transform: scale(1);
+}
+
+.modal-caja h3 {
+    font-size: 1.2rem;
+    margin: 14px 0 8px;
+    color: var(--text-primary);
+}
+
+.modal-caja p {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.modal-botones {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.modal-botones button {
+    flex: 1;
+    padding: 11px 16px;
+    cursor: pointer;
+}
+
+.modal-icono-pregunta, .modal-icono-exito {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    font-weight: 700;
+}
+
+.modal-icono-pregunta {
+    background: rgba(139, 92, 246, 0.16);
+    color: var(--purple-light);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+}
+
+.modal-icono-exito {
+    background: rgba(34, 197, 94, 0.16);
+    color: var(--green);
+    border: 1px solid rgba(34, 197, 94, 0.4);
+}
+
+/* Spinner de carga */
+.spinner-pacta {
+    width: 46px;
+    height: 46px;
+    border: 4px solid var(--bg-hover);
+    border-top-color: var(--purple);
+    border-radius: 50%;
+    margin: 0 auto;
+    animation: girarSpinner 0.8s linear infinite;
+}
+
+@keyframes girarSpinner {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.oculto {
+    display: none;
+}

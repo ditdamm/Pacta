@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block titulo %}Metas Compartidas | {% endblock %}
+{% block encabezado %}Metas Compartidas{% endblock %}
+{% block subtitulo %}Objetivos financieros colaborativos con tus grupos{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metas.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div class="barra-acciones-vista">
+    <p class="texto-secundario">Tus metas grupales activas: <strong>{{ metas|length }}</strong></p>
+    <a href="{{ url_for('nueva_meta_cliente', tipo='Compartida') }}" class="btn-morado" style="text-decoration: none;">
+        + Crear meta grupal
+    </a>
+</div>
+
+<form method="POST" action="{{ url_for('unirse_a_meta') }}" class="form-unirse-meta">
+    <label for="id-meta-unirse">¿Te invitaron a una meta grupal?</label>
+    <input id="id-meta-unirse" name="id_meta" required placeholder="Pega el ID de la meta">
+    <button type="submit" class="btn-morado">Unirme</button>
+</form>
+
+<div class="grid-metas">
+    {% for meta in metas %}
+    {% set porcentaje = ((meta.actual / meta.objetivo) * 100) | round | int %}
+    {% if porcentaje > 100 %}{% set porcentaje = 100 %}{% endif %}
+
+    <article class="tarjeta-meta">
+        <div class="meta-header">
+            <span class="badge-tipo tipo-compartida">Grupal</span>
+
+            {% set clase_estado = 'estado-progreso' %}
+            {% if meta.estado == 'Completada' %}{% set clase_estado = 'estado-completada' %}
+            {% elif meta.estado == 'Excedida de plazo' %}{% set clase_estado = 'estado-excedida' %}
+            {% elif meta.estado == 'Cancelada' %}{% set clase_estado = 'estado-cancelada' %}
+            {% endif %}
+
+            <span class="badge-estado {{ clase_estado }}">{{ meta.estado }}</span>
+        </div>
+
+        <div>
+            <h3>{{ meta.titulo }}</h3>
+            <p class="descripcion-meta">{{ meta.descripcion }}</p>
+        </div>
+
+        <!-- Participantes -->
+        <div class="progreso-bloque">
+            <div class="progreso-info">
+                <span>{{ meta.moneda }}{{ meta.actual }} / {{ meta.moneda }}{{ meta.objetivo }}</span>
+                <strong>{{ porcentaje }}%</strong>
+            </div>
+            <div class="barra-fondo">
+                <div class="barra-relleno" style="width: {{ porcentaje }}%;"></div>
+            </div>
+        </div>
+
+        <div class="meta-fechas">
+            <div>
+                <small>Creación</small>
+                <span>{{ meta.fecha_creacion }}</span>
+            </div>
+            <div class="fecha-derecha">
+                <small>Finalización</small>
+                <span>{{ meta.fecha_fin }}</span>
+            </div>
+        </div>
+
+        <a href="{{ url_for('detalle_meta_cliente', meta_id=meta.id) }}" class="btn-detalle">Ver detalles</a>
+    </article>
+    {% endfor %}
+</div>
+{% if not metas %}
+<p class="texto-secundario">Todavía no participas en metas grupales. Crea una o únete con su identificador.</p>
+{% endif %}
+{% endblock %}

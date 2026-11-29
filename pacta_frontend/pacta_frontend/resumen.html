@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block titulo %}Resumen | {% endblock %}
+{% block encabezado %}Resumen{% endblock %}
+{% block subtitulo %}Bienvenido a tu centro financiero{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/resumen.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/grafico_solana.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div class="banner-bienvenida">
+    <div>
+        <span class="etiqueta-morada">PANEL DE CONTROL</span>
+        <h2>Tu ecosistema financiero</h2>
+        <p>Consulta tus metas personales, compartidas, fondos y el mercado de Solana desde un mismo lugar.</p>
+    </div>
+    <a href="{{ url_for('mis_metas_cliente') }}" class="btn-morado" style="text-decoration: none;">Explorar metas</a>
+</div>
+
+<div class="cuadricula-stats">
+    <div class="tarjeta-stat">
+        <div class="stat-top">
+            <span class="stat-titulo">Metas activas</span>
+            <div class="icono-caja">◎</div>
+        </div>
+        <strong>{{ metas | selectattr('estado', 'equalto', 'En progreso') | list | length }}</strong>
+        <small>De {{ metas | length }} metas totales</small>
+    </div>
+
+    <div class="tarjeta-stat">
+        <div class="stat-top">
+            <span class="stat-titulo">Metas compartidas</span>
+            <div class="icono-caja">◉</div>
+        </div>
+        <strong>{{ metas | selectattr('tipo', 'equalto', 'Compartida') | list | length }}</strong>
+        <small>Objetivos colaborativos</small>
+    </div>
+
+    <div class="tarjeta-stat">
+        <div class="stat-top">
+            <span class="stat-titulo">Movimientos demo</span>
+            <div class="icono-caja">⇄</div>
+        </div>
+        <strong>{{ transacciones | length }}</strong>
+        <small>Transacciones registradas</small>
+    </div>
+
+    <div class="tarjeta-stat">
+        <div class="stat-top">
+            <span class="stat-titulo">Precio de SOL</span>
+            <div class="icono-caja">◈</div>
+        </div>
+        <strong>${{ solana.precio }}</strong>
+        <span class="positivo">+{{ solana.cambio_24h }}% (24 h)</span>
+    </div>
+</div>
+
+{% include "grafico_solana.html" %}
+{% endblock %}

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pactá | Acceso</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
+</head>
+<body>
+    <canvas id="red-violeta"></canvas>
+
+    <main id="app">
+        <section class="loading-card auth-card">
+            <h1>Pactá</h1>
+            <p>Tu ahorro, tus metas, tu comunidad.</p>
+
+            <div class="auth-tabs" role="tablist" aria-label="Acceso a Pactá">
+                <button class="auth-tab activo" id="tab-login" type="button" role="tab"
+                        aria-selected="true" aria-controls="panel-login">
+                    Iniciar sesión
+                </button>
+                <button class="auth-tab" id="tab-register" type="button" role="tab"
+                        aria-selected="false" aria-controls="panel-register">
+                    Crear cuenta
+                </button>
+            </div>
+
+            <p id="auth-message" class="auth-message oculto" role="alert"></p>
+
+            <form id="login-form" class="login-form auth-panel" role="tabpanel" aria-labelledby="tab-login">
+                <label for="login-wallet">Wallet Solana</label>
+                <input type="text" id="login-wallet" name="wallet" placeholder="Dirección pública de tu wallet"
+                       required autocomplete="username">
+                <button class="wallet-button" id="connect-login-wallet" type="button">Conectar Phantom</button>
+
+                <label for="login-password">Contraseña</label>
+                <input type="password" id="login-password" name="contraseña" placeholder="Tu contraseña"
+                       required autocomplete="current-password">
+                <button type="submit" class="btn-entrar-link">
+                    <span>Entrar →</span>
+                </button>
+            </form>
+
+            <form id="register-form" class="login-form auth-panel oculto" role="tabpanel"
+                  aria-labelledby="tab-register">
+                <label for="register-username">Nombre de usuario</label>
+                <input type="text" id="register-username" name="nombre_usuario" placeholder="Elige un usuario"
+                       required autocomplete="username">
+
+                <label for="register-password">Contraseña</label>
+                <input type="password" id="register-password" name="contraseña"
+                       placeholder="Mínimo 8 caracteres" required minlength="8" autocomplete="new-password">
+
+                <button class="wallet-button" id="connect-register-wallet" type="button">
+                    Conectar y verificar wallet
+                </button>
+                <p class="wallet-help">Firmarás un mensaje de verificación; no se realiza ninguna transacción.</p>
+
+                <label class="terms-check">
+                    <input type="checkbox" id="accept-terms" required>
+                    <span>Acepto las Bases y Condiciones.</span>
+                </label>
+
+                <button type="submit" class="btn-entrar-link">
+                    <span>Crear cuenta →</span>
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('red-violeta');
+        const ctx = canvas.getContext('2d');
+        let particulas = [];
+
+        function ajustarTamano() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const cantidad = Math.floor((canvas.width * canvas.height) / 14000);
+            particulas = Array.from({ length: cantidad }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 0.8,
+                vy: (Math.random() - 0.5) * 0.8,
+                radio: Math.random() * 2 + 1.5
+            }));
+        }
+
+        function animar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < particulas.length; i++) {
+                const punto = particulas[i];
+                punto.x += punto.vx;
+                punto.y += punto.vy;
+                if (punto.x < 0 || punto.x > canvas.width) punto.vx *= -1;
+                if (punto.y < 0 || punto.y > canvas.height) punto.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(punto.x, punto.y, punto.radio, 0, Math.PI * 2);
+                ctx.fillStyle = '#c084fc';
+                ctx.fill();
+
+                for (let j = i + 1; j < particulas.length; j++) {
+                    const otro = particulas[j];
+                    const distancia = Math.hypot(punto.x - otro.x, punto.y - otro.y);
+                    if (distancia < 140) {
+                        ctx.beginPath();
+                        ctx.moveTo(punto.x, punto.y);
+                        ctx.lineTo(otro.x, otro.y);
+                        ctx.strokeStyle = `rgba(168, 85, 247, ${1 - distancia / 140})`;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animar);
+        }
+
+        function mostrarMensaje(texto, error = true) {
+            const mensaje = document.getElementById('auth-message');
+            mensaje.textContent = texto;
+            mensaje.classList.toggle('auth-error', error);
+            mensaje.classList.toggle('auth-success', !error);
+            mensaje.classList.remove('oculto');
+        }
+
+        async function enviarJson(path, payload) {
+            const respuesta = await fetch(path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const resultado = await respuesta.json();
+            if (!respuesta.ok || !resultado.ok) {
+                throw new Error(resultado.error || 'No se pudo completar la solicitud.');
+            }
+            return resultado.data;
+        }
+
+        async function conectarWallet() {
+            const provider = window.solana;
+            if (!provider || !provider.isPhantom) {
+                throw new Error('Instala Phantom y vuelve a cargar esta página para continuar.');
+            }
+            const conexion = await provider.connect();
+            return {
+                provider,
+                wallet: conexion.publicKey.toString()
+            };
+        }
+
+        async function ejecutarConEstado(boton, accion) {
+            const textoOriginal = boton.textContent;
+            boton.disabled = true;
+            boton.textContent = 'Procesando...';
+            try {
+                await accion();
+            } catch (error) {
+                mostrarMensaje(error.message || 'Ocurrió un error inesperado.');
+            } finally {
+                boton.disabled = false;
+                boton.textContent = textoOriginal;
+            }
+        }
+
+        document.getElementById('tab-login').addEventListener('click', () => cambiarPanel('login'));
+        document.getElementById('tab-register').addEventListener('click', () => cambiarPanel('register'));
+
+        function cambiarPanel(panel) {
+            const loginActivo = panel === 'login';
+            document.getElementById('login-form').classList.toggle('oculto', !loginActivo);
+            document.getElementById('register-form').classList.toggle('oculto', loginActivo);
+            document.getElementById('tab-login').classList.toggle('activo', loginActivo);
+            document.getElementById('tab-register').classList.toggle('activo', !loginActivo);
+            document.getElementById('tab-login').setAttribute('aria-selected', String(loginActivo));
+            document.getElementById('tab-register').setAttribute('aria-selected', String(!loginActivo));
+            document.getElementById('auth-message').classList.add('oculto');
+        }
+
+        document.getElementById('connect-login-wallet').addEventListener('click', event => {
+            ejecutarConEstado(event.currentTarget, async () => {
+                const { wallet } = await conectarWallet();
+                document.getElementById('login-wallet').value = wallet;
+                mostrarMensaje('Wallet conectada.', false);
+            });
+        });
+
+        document.getElementById('connect-register-wallet').addEventListener('click', event => {
+            ejecutarConEstado(event.currentTarget, async () => {
+                const { wallet } = await conectarWallet();
+                mostrarMensaje(`Wallet conectada: ${wallet.slice(0, 5)}…${wallet.slice(-5)}`, false);
+            });
+        });
+
+        document.getElementById('login-form').addEventListener('submit', event => {
+            event.preventDefault();
+            const boton = event.currentTarget.querySelector('button[type="submit"]');
+            ejecutarConEstado(boton, async () => {
+                await enviarJson('/auth/login', {
+                    wallet: document.getElementById('login-wallet').value.trim(),
+                    contraseña: document.getElementById('login-password').value
+                });
+                window.location.assign('/cliente/resumen');
+            });
+        });
+
+        document.getElementById('register-form').addEventListener('submit', event => {
+            event.preventDefault();
+            const boton = event.currentTarget.querySelector('button[type="submit"]');
+            ejecutarConEstado(boton, async () => {
+                const { provider, wallet } = await conectarWallet();
+                const desafio = await enviarJson('/auth/desafio-wallet', { wallet });
+                const firmaWallet = await provider.signMessage(
+                    new TextEncoder().encode(desafio.mensaje),
+                    'utf8'
+                );
+                const bytes = firmaWallet.signature instanceof Uint8Array
+                    ? firmaWallet.signature
+                    : new Uint8Array(firmaWallet.signature);
+                let contenidoBinario = '';
+                bytes.forEach(byte => { contenidoBinario += String.fromCharCode(byte); });
+                const firmaBase64 = btoa(contenidoBinario);
+
+                await enviarJson('/auth/registro', {
+                    nombre_usuario: document.getElementById('register-username').value.trim(),
+                    contraseña: document.getElementById('register-password').value,
+                    wallet,
+                    id_usuario: desafio.id_usuario,
+                    nonce: desafio.nonce,
+                    firma_wallet: firmaBase64,
+                    acepto_terminos: document.getElementById('accept-terms').checked
+                });
+                window.location.assign('/cliente/resumen');
+            });
+        });
+
+        window.addEventListener('resize', ajustarTamano);
+        ajustarTamano();
+        animar();
+    </script>
+</body>
+</html>

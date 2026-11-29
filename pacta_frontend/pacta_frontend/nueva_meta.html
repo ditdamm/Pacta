@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block titulo %}Crear Nueva Meta | {% endblock %}
+{% block encabezado %}Crear Nueva Meta{% endblock %}
+{% block subtitulo %}Configura tu próximo objetivo financiero personal o grupal{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metas.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/nueva_meta.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div>
+    <a href="{{ url_for('mis_metas_cliente') }}" class="btn-salir">← Volver a Mis Metas</a>
+</div>
+
+<div class="layout-crear-meta">
+    <!-- Formulario -->
+    <form method="POST" class="panel-formulario-meta">
+        <h3>Detalles de la meta</h3>
+
+        <!-- Selector de Tipo -->
+        <div class="campo-grupo">
+            <label>Tipo de meta</label>
+            <div class="selector-tipo">
+                <label class="opcion-tipo">
+                    <input type="radio" name="tipo" value="Personal" {% if tipo_inicial == 'Personal' %}checked{% endif %} onchange="actualizarPreview()">
+                    <div class="caja-opcion">
+                        <span class="icono-opcion">♙</span>
+                        <div>
+                            <strong>Personal</strong>
+                            <small>Ahorro individual</small>
+                        </div>
+                    </div>
+                </label>
+
+                <label class="opcion-tipo">
+                    <input type="radio" name="tipo" value="Compartida" {% if tipo_inicial == 'Compartida' %}checked{% endif %} onchange="actualizarPreview()">
+                    <div class="caja-opcion">
+                        <span class="icono-opcion">◉</span>
+                        <div>
+                            <strong>Grupal</strong>
+                            <small>Ahorro compartido</small>
+                        </div>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Título -->
+        <div class="campo-grupo">
+            <label for="titulo">Nombre de la meta</label>
+            <input type="text" id="titulo" name="titulo" required placeholder="Ej. Viaje a Tilcara, Nueva notebook..." class="input-pacta" oninput="actualizarPreview()">
+        </div>
+
+        <!-- Descripción -->
+        <div class="campo-grupo">
+            <label for="descripcion">Descripción (opcional)</label>
+            <input type="text" id="descripcion" name="descripcion" placeholder="¿Para qué estás ahorrando?" class="input-pacta" oninput="actualizarPreview()">
+        </div>
+
+        <!-- Moneda, Monto y Fecha -->
+        <div class="fila-campos">
+            <div class="campo-grupo">
+                <label>Moneda de la meta</label>
+                <div class="input-pacta">SOL (Solana)</div>
+                <input type="hidden" id="moneda" value="SOL ">
+            </div>
+
+            <div class="campo-grupo">
+                <label for="objetivo">Monto objetivo (SOL)</label>
+                <input type="number" id="objetivo" name="objetivo" min="1" step="any" required placeholder="1000" class="input-pacta" oninput="actualizarPreview()">
+            </div>
+
+            <div class="campo-grupo">
+                <label for="fecha_fin">Fecha límite</label>
+                <input type="date" id="fecha_fin" name="fecha_fin" required class="input-pacta" onchange="actualizarPreview()">
+            </div>
+        </div>
+
+        <!-- Selector de Color -->
+        <div class="campo-grupo">
+            <label>Color distintivo de la meta</label>
+            <div class="paleta-colores">
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#8b5cf6" checked onchange="actualizarPreview()">
+                    <span style="background: #8b5cf6;" title="Violeta Pacta"></span>
+                </label>
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#22c55e" onchange="actualizarPreview()">
+                    <span style="background: #22c55e;" title="Verde Esmeralda"></span>
+                </label>
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#3b82f6" onchange="actualizarPreview()">
+                    <span style="background: #3b82f6;" title="Azul Eléctrico"></span>
+                </label>
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#f59e0b" onchange="actualizarPreview()">
+                    <span style="background: #f59e0b;" title="Ámbar Dorado"></span>
+                </label>
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#ec4899" onchange="actualizarPreview()">
+                    <span style="background: #ec4899;" title="Rosa Neón"></span>
+                </label>
+                <label class="circulo-color">
+                    <input type="radio" name="color" value="#06b6d4" onchange="actualizarPreview()">
+                    <span style="background: #06b6d4;" title="Cian"></span>
+                </label>
+            </div>
+        </div>
+
+        <div class="acciones-formulario">
+            <a href="{{ url_for('mis_metas_cliente') }}" class="btn-salir">Cancelar</a>
+            <button type="submit" class="btn-morado" id="btn-guardar-meta">Crear meta</button>
+        </div>
+    </form>
+
+    <!-- Vista Previa en Vivo -->
+    <div class="columna-preview">
+        <span class="etiqueta-preview">VISTA PREVIA EN VIVO</span>
+        <article class="tarjeta-meta" id="preview-card" style="border-color: #8b5cf6;">
+            <div class="meta-header">
+                <span class="badge-tipo tipo-personal" id="preview-tipo">Personal</span>
+                <span class="badge-estado estado-progreso">En progreso</span>
+            </div>
+
+            <div>
+                <h3 id="preview-titulo">Nombre de tu meta</h3>
+                <p class="descripcion-meta" id="preview-desc">Tu descripción aparecerá aquí.</p>
+            </div>
+
+            <div class="progreso-bloque">
+                <div class="progreso-info">
+                    <span id="preview-monto">$0 / $1,000</span>
+                    <strong id="preview-porcentaje" style="color: #8b5cf6;">0%</strong>
+                </div>
+                <div class="barra-fondo">
+                    <div class="barra-relleno" id="preview-barra" style="width: 35%; background: #8b5cf6;"></div>
+                </div>
+            </div>
+
+            <div class="meta-fechas">
+                <div>
+                    <small>Creación</small>
+                    <span>Hoy</span>
+                </div>
+                <div class="fecha-derecha">
+                    <small>Finalización</small>
+                    <span id="preview-fecha">Sin fecha</span>
+                </div>
+            </div>
+        </article>
+    </div>
+</div>
+
+<script>
+function actualizarPreview() {
+    const titulo = document.getElementById('titulo').value.trim() || 'Nombre de tu meta';
+    const desc = document.getElementById('descripcion').value.trim() || 'Tu descripción aparecerá aquí.';
+    const moneda = document.getElementById('moneda').value;
+    const objetivo = document.getElementById('objetivo').value || '1000';
+    const fecha = document.getElementById('fecha_fin').value || 'Sin fecha';
+    const tipo = document.querySelector('input[name="tipo"]:checked').value;
+    const color = document.querySelector('input[name="color"]:checked').value;
+
+    document.getElementById('preview-titulo').textContent = titulo;
+    document.getElementById('preview-desc').textContent = desc;
+    document.getElementById('preview-monto').textContent = `${moneda}0 / ${moneda}${objetivo}`;
+    document.getElementById('preview-fecha').textContent = fecha;
+
+    const badgeTipo = document.getElementById('preview-tipo');
+    badgeTipo.textContent = tipo === 'Compartida' ? 'Grupal' : 'Personal';
+    badgeTipo.style.background = `${color}24`;
+    badgeTipo.style.color = color;
+
+    document.getElementById('preview-card').style.borderColor = color;
+    document.getElementById('preview-barra').style.background = color;
+    document.getElementById('preview-porcentaje').style.color = color;
+    document.getElementById('btn-guardar-meta').style.background = color;
+}
+
+// Ejecutar al cargar para reflejar el tipo inicial
+actualizarPreview();
+</script>
+{% endblock %}
