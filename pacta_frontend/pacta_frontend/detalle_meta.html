@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block titulo %}{{ meta.titulo }} | {% endblock %}
+{% block encabezado %}{{ meta.titulo }}{% endblock %}
+{% block subtitulo %}Detalle completo y movimientos de la meta{% endblock %}
+
+{% block estilos %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metas.css') }}">
+{% endblock %}
+
+{% block contenido %}
+<div>
+    <a href="{{ url_for('mis_metas_cliente') }}" class="btn-salir">← Volver a Mis Metas</a>
+</div>
+
+{% set porcentaje = ((meta.actual / meta.objetivo) * 100) | round | int %}
+{% if porcentaje > 100 %}{% set porcentaje = 100 %}{% endif %}
+
+<div class="panel-detalle-meta">
+    <div class="meta-header">
+        <span class="badge-tipo {{ 'tipo-compartida' if meta.tipo == 'Compartida' else 'tipo-personal' }}">
+            Meta {{ meta.tipo }}
+        </span>
+        <span class="badge-estado estado-progreso">{{ meta.estado }}</span>
+    </div>
+
+    <p class="descripcion-meta">{{ meta.descripcion or 'Objetivo financiero registrado en Pacta.' }}</p>
+
+    <div class="progreso-bloque">
+        <div class="progreso-info">
+            <span>Acumulado: <strong id="texto-acumulado">{{ meta.moneda }}{{ meta.actual }}</strong> de {{ meta.moneda }}{{ meta.objetivo }}</span>
+            <strong id="texto-porcentaje">{{ porcentaje }}%</strong>
+        </div>
+        <div class="barra-fondo">
+            <div class="barra-relleno" id="barra-progreso" style="width: {{ porcentaje }}%;"></div>
+        </div>
+    </div>
+
+    <div class="meta-fechas">
+        <div>
+            <small>Fecha de creación</small>
+            <span>{{ meta.fecha_creacion }}</span>
+        </div>
+        <div>
+            <small>Fecha de finalización</small>
+            <span>{{ meta.fecha_fin }}</span>
+        </div>
+        <div>
+            <small>Restante para la meta</small>
+            <span id="texto-restante">{{ meta.moneda }}{{ [meta.objetivo - meta.actual, 0] | max }}</span>
+        </div>
+    </div>
+
+    {% if meta.integrantes %}
+    <div>
+        <small style="color: var(--text-muted); display: block; margin-bottom: 8px;">Participantes ({{ meta.integrantes|length }})</small>
+        <div class="lista-participantes">
+            {% for persona in meta.integrantes %}
+            <span class="chip-persona">{{ persona }}</span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Acción rápida según estado -->
+    {% if meta.estado == 'En progreso' %}
+    <div id="depositar" class="caja-operacion">
+        <h4>Realizar un depósito</h4>
+        <div class="form-simulado">
+            <input type="number" id="input-monto-deposito" min="1" placeholder="Monto a depositar ({{ meta.moneda }})" class="input-pacta">
+            <button type="button" class="btn-morado" onclick="abrirConfirmacion('deposito')">Confirmar depósito</button>
+        </div>
+    </div>
+    {% elif meta.estado == 'Excedida de plazo' %}
+    <div id="transferir" class="caja-operacion">
+        <h4>Transferir fondos acumulados ({{ meta.moneda }}{{ meta.actual }})</h4>
+        <div class="form-simulado">
+            <select id="select-destino" class="input-pacta">
+                <option value="Billetera Principal USD">Billetera Principal USD</option>
+                <option value="Otra meta activa">Otra meta activa</option>
+            </select>
+            <button type="button" class="btn-transferir-solid" onclick="abrirConfirmacion('transferencia')">Transferir saldo</button>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal Flotante de Reconfirmación y Carga -->
+<div id="overlay-modal" class="modal-overlay" onclick="if(event.target === this) cerrarModal()">
+    <div class="modal-caja">
+        <!-- Paso 1: Pregunta de confirmación -->
+        <div id="paso-confirmar">
+            <div class="modal-icono-pregunta">?</div>
+            <h3 id="modal-titulo">¿Confirmar operación?</h3>
+            <p id="modal-descripcion">¿Estás seguro de que deseas continuar?</p>
+            <div class="modal-botones">
+                <button type="button" class="btn-salir" onclick="cerrarModal()">Cancelar</button>
+                <button type="button" class="btn-morado" onclick="ejecutarCarga()">Sí, confirmar</button>
+            </div>
+        </div>
+
+        <!-- Paso 2: Animación de carga -->
+        <div id="paso-cargando" class="oculto">
+            <div class="spinner-pacta"></div>
+            <h3>Procesando operación...</h3>
+            <p>Estamos registrando tu movimiento en Pacta.</p>
+        </div>
+
+        <!-- Paso 3: Éxito -->
+        <div id="paso-exito" class="oculto">
+            <div class="modal-icono-exito">✓</div>
+            <h3 id="exito-titulo">¡Operación exitosa!</h3>
+            <p id="exito-descripcion">El movimiento se completó correctamente.</p>
+            <div class="modal-botones">
+                <button type="button" class="btn-morado" onclick="cerrarModal()">Listo</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let saldoActual = Number("{{ meta.actual }}");
+const saldoObjetivo = Number("{{ meta.objetivo }}");
+const simboloMoneda = "{{ meta.moneda }}";
+const tituloMeta = "{{ meta.titulo }}";
+let operacionPendiente = null;
+let montoPendiente = 0;
+
+function abrirConfirmacion(tipo) {
+    operacionPendiente = tipo;
+
+    if (tipo === 'deposito') {
+        const input = document.getElementById('input-monto-deposito');
+        const monto = parseFloat(input.value);
+
+        if (!monto || monto <= 0) {
+            const toast = document.getElementById('toast-pacta');
+            if (toast) {
+                toast.classList.add('visible');
+                setTimeout(() => toast.classList.remove('visible'), 3000);
+            }
+            return;
+        }
+
+        montoPendiente = monto;
+        document.getElementById('modal-titulo').textContent = '¿Confirmar depósito?';
+        document.getElementById('modal-descripcion').innerHTML =
+            `Estás a punto de depositar <strong>${simboloMoneda}${monto}</strong> en la meta <strong>"${tituloMeta}"</strong>. ¿Deseas continuar?`;
+    } else {
+        const destino = document.getElementById('select-destino').value;
+        document.getElementById('modal-titulo').textContent = '¿Confirmar transferencia?';
+        document.getElementById('modal-descripcion').innerHTML =
+            `Se transferirán <strong>${simboloMoneda}${saldoActual}</strong> hacia <strong>${destino}</strong>. ¿Estás seguro?`;
+    }
+
+    document.getElementById('paso-confirmar').classList.remove('oculto');
+    document.getElementById('paso-cargando').classList.add('oculto');
+    document.getElementById('paso-exito').classList.add('oculto');
+
+    document.getElementById('overlay-modal').classList.add('activo');
+}
+
+function cerrarModal() {
+    document.getElementById('overlay-modal').classList.remove('activo');
+}
+
+function ejecutarCarga() {
+    document.getElementById('paso-confirmar').classList.add('oculto');
+    document.getElementById('paso-cargando').classList.remove('oculto');
+
+    setTimeout(() => {
+        document.getElementById('paso-cargando').classList.add('oculto');
+        document.getElementById('paso-exito').classList.remove('oculto');
+
+        if (operacionPendiente === 'deposito') {
+            saldoActual += montoPendiente;
+            const nuevoPorcentaje = Math.min(Math.round((saldoActual / saldoObjetivo) * 100), 100);
+            const restante = Math.max(saldoObjetivo - saldoActual, 0);
+
+            document.getElementById('texto-acumulado').textContent = `${simboloMoneda}${saldoActual}`;
+            document.getElementById('texto-porcentaje').textContent = `${nuevoPorcentaje}%`;
+            document.getElementById('barra-progreso').style.width = `${nuevoPorcentaje}%`;
+            document.getElementById('texto-restante').textContent = `${simboloMoneda}${restante}`;
+            document.getElementById('input-monto-deposito').value = '';
+
+            document.getElementById('exito-titulo').textContent = '¡Depósito confirmado!';
+            document.getElementById('exito-descripcion').textContent =
+                `Se acreditaron ${simboloMoneda}${montoPendiente} correctamente.`;
+        } else {
+            document.getElementById('exito-titulo').textContent = '¡Transferencia completada!';
+            document.getElementById('exito-descripcion').textContent =
+                `Los fondos fueron enviados a tu cuenta destino.`;
+        }
+
+        // Cierre automático a los 15 segundos
+        setTimeout(cerrarModal, 15000);
+    }, 9500);
+}
+</script>
+
+{% endblock %}

@@ -1,0 +1,162 @@
+.layout-crear-meta {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 26px;
+    align-items: start;
+}
+
+@media (max-width: 900px) {
+    .layout-crear-meta {
+        grid-template-columns: 1fr;
+    }
+}
+
+.panel-formulario-meta {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.panel-formulario-meta h3 {
+    font-size: 1.15rem;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.campo-grupo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+}
+
+.campo-grupo label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.fila-campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 14px;
+}
+
+/* Selector visual Personal vs Grupal */
+.selector-tipo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.opcion-tipo input {
+    display: none;
+}
+
+.caja-opcion {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.caja-opcion:hover {
+    border-color: var(--purple-light);
+}
+
+.opcion-tipo input:checked + .caja-opcion {
+    background: rgba(139, 92, 246, 0.14);
+    border-color: var(--purple);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.3);
+}
+
+.icono-opcion {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--bg-hover);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    color: var(--purple-light);
+}
+
+.caja-opcion strong {
+    display: block;
+    font-size: 0.92rem;
+    color: var(--text-primary);
+}
+
+.caja-opcion small {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+/* Paleta de colores */
+.paleta-colores {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.circulo-color input {
+    display: none;
+}
+
+.circulo-color span {
+    display: block;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 3px solid transparent;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.circulo-color span:hover {
+    transform: scale(1.1);
+}
+
+.circulo-color input:checked + span {
+    border-color: #ffffff;
+    transform: scale(1.12);
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+}
+
+.acciones-formulario {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+/* Columna de Vista Previa */
+.columna-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.etiqueta-preview {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+}
+
+/* Ajuste del icono calendario en inputs oscuros */
+input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+    cursor: pointer;
+}

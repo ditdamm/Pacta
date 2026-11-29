@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Los DataOS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
+</head>
+<body>
+    <!-- Lienzo animado para los puntos y líneas -->
+    <canvas id="red-violeta"></canvas>
+
+    <div id="app">
+        <!-- Tu tarjeta original con los campos agregados -->
+        <div class="loading-screen loading-card">
+            <h1>Los DataOS</h1>
+            <p>Inicializando plataforma...</p>
+
+            <form onsubmit="abrirModalCarga(event)" class="login-form">
+                <input type="text" id="usuario" placeholder="Usuario" required autocomplete="off">
+                <input type="password" id="contrasena" placeholder="Contraseña" required>
+                
+                <button type="submit" class="btn-entrar-link">
+                    <span>Entrar al inicio →</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Flotante de Carga (sale solo al darle a Entrar) -->
+    <div id="overlay-modal" class="modal-overlay">
+        <div class="modal-caja">
+            <!-- Paso 1: Animación de carga -->
+            <div id="paso-cargando">
+                <div class="spinner-pacta"></div>
+                <h3>Procesando acceso...</h3>
+                <p>Estamos validando tus credenciales en Los DataOS.</p>
+            </div>
+
+            <!-- Paso 2: Éxito antes de entrar -->
+            <div id="paso-exito" class="oculto">
+                <div class="modal-icono-exito">✓</div>
+                <h3>¡Acceso concedido!</h3>
+                <p>Redirigiendo a tu panel...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* --- Lógica del Modal de Carga al dar Entrar --- */
+        function abrirModalCarga(event) {
+            event.preventDefault(); // Evita recarga instantánea
+
+            // Mostrar el modal flotante en el paso de carga
+            document.getElementById('paso-cargando').classList.remove('oculto');
+            document.getElementById('paso-exito').classList.add('oculto');
+            document.getElementById('overlay-modal').classList.add('activo');
+
+            // Simular procesamiento (2.5 segundos)
+            setTimeout(() => {
+                document.getElementById('paso-cargando').classList.add('oculto');
+                document.getElementById('paso-exito').classList.remove('oculto');
+
+                // Redirigir a la ruta de Flask tras mostrar el éxito
+                setTimeout(() => {
+                    window.location.href = "{{ url_for('resumen_cliente') }}";
+                }, 1000);
+            }, 2500);
+        }
+
+        /* --- Tu animación original del fondo --- */
+        const canvas = document.getElementById('red-violeta');
+        const ctx = canvas.getContext('2d');
+        let particulas = [];
+
+        function ajustarTamano() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', ajustarTamano);
+        ajustarTamano();
+
+        const cantidad = Math.floor((canvas.width * canvas.height) / 14000);
+        for (let i = 0; i < cantidad; i++) {
+            particulas.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 0.8,
+                vy: (Math.random() - 0.5) * 0.8,
+                radio: Math.random() * 2 + 1.5
+            });
+        }
+
+        function animar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < particulas.length; i++) {
+                let p = particulas[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radio, 0, Math.PI * 2);
+                ctx.fillStyle = '#c084fc';
+                ctx.fill();
+
+                for (let j = i + 1; j < particulas.length; j++) {
+                    let p2 = particulas[j];
+                    let dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+
+                    if (dist < 140) {
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.strokeStyle = `rgba(168, 85, 247, ${1 - dist / 140})`;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animar);
+        }
+        animar();
+    </script>
+</body>
+</html>

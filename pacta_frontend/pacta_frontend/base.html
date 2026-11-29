@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}{% endblock %}Pacta</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    {% block estilos %}{% endblock %}
+</head>
+<body>
+<div class="diseno-app">
+    <aside class="barra-lateral">
+        <a href="{{ url_for('resumen_cliente') }}" class="marca">
+            <div class="logo-d">P</div>
+            <div>
+                <h2>Pacta</h2>
+                <span>Financial ecosystem</span>
+            </div>
+        </a>
+
+        <div class="categoria-menu">GENERAL</div>
+        <a href="{{ url_for('resumen_cliente') }}" class="enlace-nav {% if pagina_activa == 'resumen' %}activo{% endif %}">
+            ⊞ Resumen
+        </a>
+        <a href="{{ url_for('mis_metas_cliente') }}" class="enlace-nav {% if pagina_activa == 'mis_metas' %}activo{% endif %}">
+            ◎ Mis metas
+        </a>
+
+        <div class="categoria-menu">GESTIÓN</div>
+        <a href="{{ url_for('mis_fondos_cliente') }}" class="enlace-nav {% if pagina_activa == 'mis_fondos' %}activo{% endif %}">
+            ◈ Mis fondos
+        </a>
+        <a href="{{ url_for('metas_personales_cliente') }}" class="enlace-nav {% if pagina_activa == 'metas_personales' %}activo{% endif %}">
+            ♙ Metas personales
+        </a>
+        <a href="{{ url_for('metas_compartidas_cliente') }}" class="enlace-nav {% if pagina_activa == 'metas_compartidas' %}activo{% endif %}">
+            ◉ Metas compartidas
+        </a>
+        <a href="{{ url_for('transacciones_cliente') }}" class="enlace-nav {% if pagina_activa == 'transacciones' %}activo{% endif %}">
+            ⇄ Transacciones
+        </a>
+
+        <div class="categoria-menu">ECOSISTEMA</div>
+        <a href="{{ url_for('solana_cliente') }}" class="enlace-nav {% if pagina_activa == 'solana' %}activo{% endif %}">
+            ◈ Solana
+        </a>
+    </aside>
+
+    <main class="zona-derecha">
+        <header class="barra-superior">
+            <div>
+                <h1>{% block encabezado %}Resumen{% endblock %}</h1>
+                <p>{% block subtitulo %}Bienvenido a tu centro financiero{% endblock %}</p>
+            </div>
+            <div class="acciones-top">
+                <span class="insignia-demo">DATOS SIMULADOS</span>
+                <a href="{{ url_for('index') }}" class="btn-salir">Salir</a>
+                <a href="{{ url_for('index') }}" class="btn-cerrar-sesion">Cerrar sesión</a>
+                <a href="#" class="avatar-usuario" title="Ver perfil de usuario">C</a>
+            </div>
+        </header>
+
+        <section class="area-contenido">
+            {% block contenido %}{% endblock %}
+        </section>
+    </main>
+</div>
+</body>
+</html>
