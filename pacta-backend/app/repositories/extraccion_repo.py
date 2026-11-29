@@ -1,6 +1,5 @@
 """Acceso a extraccion, cuorum y deposito."""
 
-from datetime import datetime, timezone
 from typing import Optional
 
 from app.repositories.supabase_client import obtener_cliente, primera_fila
@@ -32,7 +31,9 @@ def crear_extraccion(
         "comision_lamports": comision_lamports,
         "comision_usdc": comision_usdc,
     }
-    return primera_fila(obtener_cliente().table(TABLA_EXTRACCION).insert(fila).execute())
+    return primera_fila(
+        obtener_cliente().table(TABLA_EXTRACCION).insert(fila).execute()
+    )
 
 
 def obtener_extraccion(id_extraccion: str) -> Optional[dict]:
@@ -58,7 +59,13 @@ def actualizar_estado_extraccion(
     cambios = {"estado": estado}
     if hash_transaccion is not None:
         cambios["hash_transaccion"] = hash_transaccion
-    respuesta = obtener_cliente().table(TABLA_EXTRACCION).update(cambios).eq("id_extraccion", id_extraccion).execute()
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_EXTRACCION)
+        .update(cambios)
+        .eq("id_extraccion", id_extraccion)
+        .execute()
+    )
     return primera_fila(respuesta)
 
 
@@ -109,7 +116,21 @@ def crear_deposito(id_extraccion: str, id_usuario: str, cuenta_destino: str, act
         "activo": activo,
         "monto": monto,
     }
-    return primera_fila(obtener_cliente().table(TABLA_DEPOSITO).insert(fila).execute())
+    return primera_fila(
+        obtener_cliente().table(TABLA_DEPOSITO).insert(fila).execute()
+    )
+
+
+def crear_depositos(id_extraccion: str, depositos: list[dict]) -> list[dict]:
+    respuesta = obtener_cliente().rpc(
+        "crear_depositos",
+        {"p_id_extraccion": id_extraccion, "p_depositos": depositos},
+    ).execute()
+    if not isinstance(respuesta.data, list) or any(
+        not isinstance(fila, dict) for fila in respuesta.data
+    ):
+        raise RuntimeError("Respuesta inválida de Supabase al crear los depósitos.")
+    return respuesta.data
 
 
 def listar_depositos(id_extraccion: str, estado: Optional[str] = None) -> list[dict]:
@@ -133,17 +154,37 @@ def marcar_deposito_procesando(id_deposito: str) -> Optional[dict]:
 
 
 def marcar_deposito_completado(id_deposito: str, hash_transaccion: str) -> Optional[dict]:
-    cambios = {
-        "estado": "completado",
-        "hash_transaccion": hash_transaccion,
-        "detalle_error": None,
-        "hora_fecha_deposito": datetime.now(timezone.utc).isoformat(),
+    parametros = {
+        "p_id_deposito": id_deposito,
+        "p_hash_transaccion": hash_transaccion,
     }
-    respuesta = obtener_cliente().table(TABLA_DEPOSITO).update(cambios).eq("id_deposito", id_deposito).execute()
+    return primera_fila(obtener_cliente().rpc("finalizar_deposito", parametros).execute())
+
+
+def marcar_deposito_error(
+    id_deposito: str, detalle: str, hash_transaccion: Optional[str] = None
+) -> Optional[dict]:
+    cambios = {"estado": "error", "detalle_error": detalle}
+    if hash_transaccion is not None:
+        cambios["hash_transaccion"] = hash_transaccion
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_DEPOSITO)
+        .update(cambios)
+        .eq("id_deposito", id_deposito)
+        .execute()
+    )
     return primera_fila(respuesta)
 
 
-def marcar_deposito_error(id_deposito: str, detalle: str) -> Optional[dict]:
-    cambios = {"estado": "error", "detalle_error": detalle}
-    respuesta = obtener_cliente().table(TABLA_DEPOSITO).update(cambios).eq("id_deposito", id_deposito).execute()
+def reabrir_deposito_fallido(id_deposito: str) -> Optional[dict]:
+    respuesta = (
+        obtener_cliente()
+        .table(TABLA_DEPOSITO)
+        .update({"estado": "pendiente", "detalle_error": None})
+        .eq("id_deposito", id_deposito)
+        .eq("estado", "error")
+        .is_("hash_transaccion", "null")
+        .execute()
+    )
     return primera_fila(respuesta)

@@ -5,11 +5,14 @@ Variables de entorno:
     SUPABASE_SERVICE_ROLE_KEY  clave service_role; solo vive en el backend
 """
 
+from __future__ import annotations
+
 import os
 from functools import lru_cache
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-from supabase import Client, create_client
+if TYPE_CHECKING:
+    from supabase import Client
 
 
 class ConfiguracionFaltanteError(RuntimeError):
@@ -22,6 +25,8 @@ def obtener_cliente() -> Client:
     clave = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not clave:
         raise ConfiguracionFaltanteError("Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en el entorno")
+    from supabase import create_client
+
     return create_client(url, clave)
 
 

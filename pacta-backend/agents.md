@@ -108,7 +108,7 @@ pacta-backend/
 
 Respetar exactamente los nombres de tablas, columnas y estados permitidos:
 
-La migración `supabase/migrations/20261128230000_pacta_repository_rpcs.sql` añade la columna `moneda` (`SOL` | `USDC`) a `meta`, `pago`, `extraccion` y `deposito`. Los registros existentes se consideran SOL mediante el valor predeterminado. `pacta_crear_pago` incrementa `meta.abonado` en la misma transacción solo cuando el pago se crea como `completada`; la capa de servicios debe llamarla después de verificar la transacción y no sumar ese pago de nuevo con `sumar_abonado`. Para operaciones reales, `USDC_MINT` debe corresponder al cluster de `SOLANA_RPC_URL` y `USE_MOCK_SOLANA` debe ser `false`.
+La migración `supabase/migrations/20261128230000_pacta_repository_rpcs.sql` conserva RPCs de una versión anterior. La implementación actual usa las funciones de `schema.sql` (`acreditar_pago`, `registrar_voto` y `registrar_conversion_escudo`) y la migración `supabase/migrations/20261130000000_gobernanza_depositos.sql` para liquidar depósitos y registrar salidas de miembros. Aplicar `schema.sql` en una base nueva y ejecutar las migraciones en orden. Para operaciones reales, `USDC_MINT` debe corresponder al cluster de `SOLANA_RPC_URL` y `USE_MOCK_SOLANA` debe ser `false`.
 
 
 
@@ -142,7 +142,7 @@ Todo código generado en `services` debe hacer cumplir estas normas:
 
 \- \*\*Art. 1.3 (Aprobación Unánime):\*\* `GobernanzaService` debe bloquear cualquier ejecución de `deposito` grupal si `cuorum\_actual < cuorum\_necesario`.
 
-\- \*\*Art. 1.4 (Abandono Voluntario):\*\* Si un usuario abandona una meta grupal (`motivo = 'retiro de un miembro'`), marcar `meta\_usuario.estado = 'salio'`, recalcular el `cuorum\_necesario` del grupo restante y generar un `deposito` devolviendo exclusivamente el monto exacto aportado por ese usuario (`SUM(pago.monto)` completados por ese `id\_usuario` en esa `id\_meta`).
+\- \*\*Art. 1.4 (Abandono Voluntario):\*\* Si un usuario abandona una meta grupal (`motivo = 'retiro de un miembro'`), marcar `meta\_usuario.estado = 'salio'`, recalcular el `cuorum\_necesario` restante y reembolsar su aporte completado menos una comisión del 5%, distribuida en partes iguales entre los miembros que permanecen. Si abandona el último miembro, la meta se cancela y recibe el saldo completo, sin comisión.
 
 \- \*\*Art. 2.1 y 2.2 (Protección Legal de Pactá):\*\* Exigir aceptación de términos en el alta y bloquear el cierre de votaciones si falta el registro en `cuorum.no\_repudio`.
 

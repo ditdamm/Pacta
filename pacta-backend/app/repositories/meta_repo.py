@@ -22,6 +22,7 @@ def crear_meta(
     fecha_fin: datetime,
     descripcion: Optional[str] = None,
     fecha_inicio: Optional[datetime] = None,
+    precio_referencia: Optional[Decimal] = None,
 ) -> dict:
     """Crea la meta. Un trigger agrega al creador como primer miembro activo."""
     fila = {
@@ -34,7 +35,11 @@ def crear_meta(
     }
     if fecha_inicio is not None:
         fila["fecha_inicio"] = fecha_inicio.isoformat()
-    return primera_fila(obtener_cliente().table(TABLA_META).insert(fila).execute())
+    if precio_referencia is not None:
+        fila["precio_referencia"] = str(precio_referencia)
+    return primera_fila(
+        obtener_cliente().table(TABLA_META).insert(fila).execute()
+    )
 
 
 def obtener_meta(id_meta: str) -> Optional[dict]:
@@ -78,7 +83,9 @@ def actualizar_saldo_meta(
 
 def agregar_miembro(id_meta: str, id_usuario: str) -> dict:
     fila = {"id_meta": id_meta, "id_usuario": id_usuario}
-    return primera_fila(obtener_cliente().table(TABLA_MIEMBROS).insert(fila).execute())
+    return primera_fila(
+        obtener_cliente().table(TABLA_MIEMBROS).insert(fila).execute()
+    )
 
 
 def obtener_miembro(id_meta: str, id_usuario: str) -> Optional[dict]:
@@ -121,11 +128,23 @@ def actualizar_estado_miembro(id_meta: str, id_usuario: str, estado: str) -> Opt
     return primera_fila(respuesta)
 
 
+def registrar_salida_miembro(
+    id_meta: str, id_usuario: str, id_extraccion_salida: str
+) -> Optional[dict]:
+    parametros = {
+        "p_id_meta": id_meta,
+        "p_id_usuario": id_usuario,
+        "p_id_extraccion_salida": id_extraccion_salida,
+    }
+    return primera_fila(obtener_cliente().rpc("registrar_salida_miembro", parametros).execute())
+
+
 def registrar_conversion_escudo(
     id_meta: str,
     tipo_evento: str,
     precio: Decimal,
     origen_precio: str,
+    monto_entrada: int,
     monto_salida: int,
 ) -> dict:
     """Convierte todo el saldo de la meta (SOL_A_USDC o USDC_A_SOL) y lo audita, en una transacción."""
@@ -134,6 +153,7 @@ def registrar_conversion_escudo(
         "p_tipo_evento": tipo_evento,
         "p_precio": str(precio),
         "p_origen": origen_precio,
+        "p_monto_entrada": monto_entrada,
         "p_monto_salida": monto_salida,
     }
     return primera_fila(obtener_cliente().rpc("registrar_conversion_escudo", parametros).execute())

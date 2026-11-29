@@ -53,6 +53,14 @@ class TransaccionInvalidaError(SolanaError):
     """La transacción existe pero no sirve como aporte (falló, otro origen/destino, monto insuficiente)."""
 
 
+class TransaccionNoConciliadaError(SolanaError):
+    """Se conoce la firma del envío, pero no se pudo confirmar su resultado."""
+
+    def __init__(self, hash_transaccion: str, detalle: str):
+        self.hash_transaccion = hash_transaccion
+        super().__init__(f"{detalle} Firma para conciliación: {hash_transaccion}")
+
+
 @dataclass(frozen=True)
 class TransferenciaVerificada:
     hash_transaccion: str
@@ -257,9 +265,24 @@ class SolanaAdapter:
         transaccion = Transaction(
             [maestra], Message.new_with_blockhash(instrucciones, maestra.pubkey(), blockhash), blockhash
         )
-        firma = self.cliente.send_transaction(transaccion, opts=TxOpts(preflight_commitment=Confirmed)).value
-        self.cliente.confirm_transaction(firma, commitment=Confirmed)
-        return str(firma)
+        hash_transaccion = str(transaccion.signatures[0])
+        try:
+            firma = self.cliente.send_transaction(
+                transaccion, opts=TxOpts(preflight_commitment=Confirmed)
+            ).value
+            confirmacion = self.cliente.confirm_transaction(firma, commitment=Confirmed)
+            estado = confirmacion.value[0] if confirmacion.value else None
+            if str(firma) != hash_transaccion or estado is None or estado.err is not None:
+                raise TransaccionNoConciliadaError(
+                    hash_transaccion, "La transacción no quedó confirmada correctamente."
+                )
+        except TransaccionNoConciliadaError:
+            raise
+        except Exception as error:
+            raise TransaccionNoConciliadaError(
+                hash_transaccion, "No se pudo confirmar el envío desde la Cuenta Maestra."
+            ) from error
+        return hash_transaccion
 
 
 class MockSolanaAdapter(SolanaAdapter):
@@ -347,7 +370,10 @@ def _validar_positivo(monto: int, nombre: str) -> None:
 
 @lru_cache(maxsize=1)
 def obtener_solana_adapter() -> SolanaAdapter:
-    """Instancia única para el backend: MockSolanaAdapter si SOLANA_MOCK=true, si no SolanaAdapter."""
-    if os.environ.get("SOLANA_MOCK", "").lower() == "true":
+    """Instancia única; el mock queda activo por defecto para desarrollo y pruebas."""
+    usar_mock = os.environ.get(
+        "USE_MOCK_SOLANA", os.environ.get("SOLANA_MOCK", "true")
+    ).lower() == "true"
+    if usar_mock:
         return MockSolanaAdapter()
     return SolanaAdapter()

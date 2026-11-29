@@ -32,7 +32,12 @@ def existe_hash(hash_transaccion: str) -> bool:
     return obtener_pago_por_hash(hash_transaccion) is not None
 
 
-def acreditar_pago(id_pago: str, monto_verificado: int, precio_sol_aporte: Decimal) -> dict:
+def acreditar_pago(
+    id_pago: str,
+    monto_verificado: int,
+    precio_sol_aporte: Decimal,
+    monto_usdc: int = 0,
+) -> dict:
     """Marca el pago como completado con el monto verificado on-chain y suma meta.abonado.
 
     Devuelve la meta actualizada.
@@ -41,6 +46,7 @@ def acreditar_pago(id_pago: str, monto_verificado: int, precio_sol_aporte: Decim
         "p_id_pago": id_pago,
         "p_monto": monto_verificado,
         "p_precio_sol_aporte": str(precio_sol_aporte),
+        "p_monto_usdc": monto_usdc,
     }
     return primera_fila(obtener_cliente().rpc("acreditar_pago", parametros).execute())
 
